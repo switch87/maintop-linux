@@ -1,0 +1,7 @@
+# Give the logged-in desktop user access to the printer main board
+# ("PRINTER aPRINTER", Cypress EZ-USB, USB 2408:0003), so that Wine can use it
+# through libusb without root.
+#
+# Install:  sudo cp 70-maintop-printer.rules /etc/udev/rules.d/
+#           sudo udevadm control --reload && sudo udevadm trigger
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2408", ATTR{idProduct}=="0003", TAG+="uaccess"

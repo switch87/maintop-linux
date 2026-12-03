@@ -1,0 +1,6 @@
+# build output (prebuilt drivers are published as release assets)
+*.sys
+*.o
+__pycache__/
+# USB captures contain print data
+capture_*.bin

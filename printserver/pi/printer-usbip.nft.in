@@ -1,0 +1,11 @@
+# Only the PC (@CLIENT@) may use the printer through USB/IP (TCP 3240).
+table inet printer_usbip
+delete table inet printer_usbip
+table inet printer_usbip {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp dport 3240 ip saddr @CLIENT@ accept
+		tcp dport 3240 iifname "lo" accept
+		tcp dport 3240 drop
+	}
+}

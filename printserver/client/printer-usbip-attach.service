@@ -1,0 +1,13 @@
+[Unit]
+Description=Attach the eco-solvent printer from the print server through USB/IP
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/printer-usbip.conf
+ExecStart=/usr/local/sbin/printer-usbip-attach
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

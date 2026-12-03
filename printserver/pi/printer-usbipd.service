@@ -1,0 +1,17 @@
+[Unit]
+Description=USB/IP server for the eco-solvent printer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStartPre=/usr/sbin/modprobe usbip-host
+ExecStart=/usr/sbin/usbipd
+Restart=always
+RestartSec=5
+# The PC asks every 30 s whether the printer is available and usbipd logs
+# every connection. Keep that out of the journal to spare the SD card.
+# Remove this line to debug usbipd.
+LogLevelMax=notice
+
+[Install]
+WantedBy=multi-user.target

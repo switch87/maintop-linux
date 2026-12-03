@@ -1,0 +1,13 @@
+[Unit]
+Description=Only allow the PC to use the printer through USB/IP
+After=network-pre.target
+Before=printer-usbipd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/printer-usbip.nft
+ExecStop=/usr/sbin/nft delete table inet printer_usbip
+
+[Install]
+WantedBy=multi-user.target

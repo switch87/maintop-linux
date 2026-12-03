@@ -1,0 +1,41 @@
+; ezusbwine.inf - binds ezusbwine.sys to the aPRINTER main board (USB 2408:0003).
+; Only meant for Wine. install.sh puts ezusbwine.sys in system32\drivers.
+; SPDX-License-Identifier: LGPL-2.1-or-later
+
+[Version]
+Signature   = "$Windows NT$"
+Class       = USB
+ClassGuid   = {36fc9e60-c465-11cf-8056-444553540000}
+Provider    = %Provider%
+DriverVer   = 12/03/2026,1.0.0.0
+
+[Manufacturer]
+%Provider% = Models, NTamd64
+
+[Models.NTamd64]
+%DeviceDesc% = Install, USB\VID_2408&PID_0003
+
+[Models]
+%DeviceDesc% = Install, USB\VID_2408&PID_0003
+
+[Install.NTamd64]
+; no CopyFiles: install.sh puts the .sys in place
+
+[Install.NTamd64.Services]
+AddService = ezusbwine, 0x00000002, Service
+
+[Install]
+
+[Install.Services]
+AddService = ezusbwine, 0x00000002, Service
+
+[Service]
+DisplayName   = %DeviceDesc%
+ServiceType   = 1   ; SERVICE_KERNEL_DRIVER
+StartType     = 3   ; SERVICE_DEMAND_START
+ErrorControl  = 1   ; SERVICE_ERROR_NORMAL
+ServiceBinary = %12%\ezusbwine.sys
+
+[Strings]
+Provider   = "ezusbwine"
+DeviceDesc = "aPRINTER EZ-USB (Wine bridge)"

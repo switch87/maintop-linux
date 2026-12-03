@@ -1,0 +1,7 @@
+[Unit]
+Description=Export the eco-solvent printer on USB port %i through USB/IP
+After=printer-usbipd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/printer-usbip-bind %i

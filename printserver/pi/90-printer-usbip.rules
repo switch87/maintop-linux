@@ -1,0 +1,5 @@
+# Eco-solvent printer main board (aPRINTER, Cypress EZ-USB, 2408:0003):
+# export it through USB/IP whenever it appears.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
+  ATTR{idVendor}=="2408", ATTR{idProduct}=="0003", \
+  TAG+="systemd", ENV{SYSTEMD_WANTS}+="printer-usbip-bind@%k.service"

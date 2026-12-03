@@ -1,0 +1,27 @@
+#!/bin/sh
+# printer-usbip-bind BUSID
+#
+# Exports the printer (USB 2408:0003) on port BUSID through USB/IP, so that the
+# PC can attach it over the network. Started by udev through
+# printer-usbip-bind@BUSID.service whenever the printer is switched on or
+# plugged in.
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -eu
+
+busid=${1:?usage: printer-usbip-bind BUSID}
+dev=/sys/bus/usb/devices/$busid
+
+[ -e "$dev" ] || { echo "no USB device at $busid" >&2; exit 1; }
+[ "$(cat "$dev/idVendor"):$(cat "$dev/idProduct")" = 2408:0003 ] ||
+    { echo "$busid is not the printer" >&2; exit 1; }
+
+modprobe usbip-host
+
+driver=$(basename "$(readlink "$dev/driver" 2>/dev/null || echo none)")
+if [ "$driver" = usbip-host ]; then
+    echo "printer at $busid is already exported"
+    exit 0
+fi
+
+usbip bind -b "$busid"
+echo "printer at $busid exported through USB/IP"

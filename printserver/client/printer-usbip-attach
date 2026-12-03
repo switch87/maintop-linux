@@ -1,0 +1,93 @@
+#!/bin/bash
+# printer-usbip-attach - keeps the eco-solvent printer (USB 2408:0003) that is
+# connected to the Raspberry Pi attached to this PC through USB/IP. To Wine,
+# MainTop and ezusbwine the printer then looks directly connected.
+#
+# Runs as a systemd service (printer-usbip-attach.service). Settings in
+# /etc/printer-usbip.conf:
+#   SERVER=printserver.local   hostname or IP address of the Pi
+# SPDX-License-Identifier: LGPL-2.1-or-later
+set -u
+
+SERVER=${SERVER:-printserver.local}
+ID="(2408:0003)"
+POLL=5          # s between checks while the printer is attached
+RETRY=30        # s between attempts while it is not available
+LOST_AFTER=12   # this many failed pings in a row (x POLL) = Pi gone, detach
+
+last=""
+say() {   # only log when the state changes
+    [[ $1 == "$last" ]] && return
+    last=$1
+    echo "$1"
+}
+
+# vhci port the printer is attached to (empty if it is not attached)
+our_port() {
+    usbip port 2>/dev/null | awk -v id="$ID" '
+        /^Port [0-9]+:/ { port = $2; sub(":", "", port) }
+        index($0, id)   { print port + 0; exit }'
+}
+
+# is the printer connected to this PC with a USB cable?
+printer_local() {
+    local d
+    for d in /sys/bus/usb/devices/*; do
+        [[ -r $d/idVendor ]] || continue
+        [[ "($(<"$d/idVendor"):$(<"$d/idProduct"))" == "$ID" ]] && return 0
+    done
+    return 1
+}
+
+pi_reachable() {
+    ping -c 1 -W 2 "$SERVER" >/dev/null 2>&1
+}
+
+attach() {
+    local busid
+    busid=$(usbip list -r "$SERVER" 2>/dev/null | awk -v id="$ID" '
+        index($0, id) { b = $1; sub(":$", "", b); print b; exit }')
+    [[ -n $busid ]] || return 1
+    usbip attach -r "$SERVER" -b "$busid" >/dev/null 2>&1 || return 1
+    echo "attached: printer on $SERVER (USB port $busid)"
+}
+
+detach() {
+    local port
+    port=$(our_port)
+    [[ -n $port ]] && usbip detach -p "$port" >/dev/null 2>&1
+    return 0
+}
+
+# On stop (PC shutting down) release the printer cleanly.
+trap 'detach; exit 0' TERM INT
+
+modprobe vhci-hcd || { echo "kernel module vhci-hcd is missing" >&2; exit 1; }
+
+misses=0
+while :; do
+    wait_s=$RETRY
+    if [[ -n $(our_port) ]]; then
+        wait_s=$POLL
+        say "printer attached through $SERVER"
+        if pi_reachable; then
+            misses=0
+        elif (( ++misses >= LOST_AFTER )); then
+            echo "$SERVER unreachable for $((LOST_AFTER * POLL)) s: printer detached"
+            detach
+            misses=0
+            last=""
+        fi
+    elif printer_local; then
+        say "printer is connected to this PC directly, USB/IP not needed"
+    elif ! pi_reachable; then
+        say "$SERVER unreachable, retrying every $RETRY s"
+    elif attach; then
+        wait_s=$POLL
+        last="printer attached through $SERVER"
+    else
+        say "printer not available on $SERVER (switched off, or in use by another PC)"
+    fi
+    sleep "$wait_s" &
+    wait $!
+done
