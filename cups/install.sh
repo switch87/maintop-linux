@@ -39,7 +39,7 @@ fi
 
 USER_HOME=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
 TABLES="$USER_HOME/.local/share/maintop-linux/colour"
-if [ ! -f "$TABLES/720.npz" ] && [ ! -f "$TABLES/1080.npz" ]; then
+if ! ls "$TABLES"/*-i*.npz >/dev/null 2>&1; then
     echo "no colour tables in $TABLES: make them first (native/README.md, 'Colour table')" >&2
     exit 1
 fi
@@ -52,10 +52,9 @@ install -m 755 "$REPO/cups/xhgrip" "$SERVERBIN/filter/xhgrip"
 install -m 700 "$REPO/cups/xhg" "$SERVERBIN/backend/xhg"     # as root, like CUPS's own usb backend
 install -m 644 "$REPO/cups/maintop-linux.types" "$MIME/maintop-linux.types"
 restart_cups
-for t in 720 1080; do
-    if [ -f "$TABLES/$t.npz" ]; then
-        install -m 644 "$TABLES/$t.npz" "$ETC/colour/$t.npz"
-    fi
+rm -f "$ETC"/colour/*.npz                         # one table per resolution and Intensity
+for t in "$TABLES"/*-i*.npz; do
+    install -m 644 "$t" "$ETC/colour/"
 done
 lpadmin -p "$QUEUE" -E -v xhg://XP600 -P "$REPO/cups/xp600-maintop-linux.ppd" \
     -D "XP600 eco-solvent (maintop-linux)"

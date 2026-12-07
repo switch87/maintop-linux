@@ -49,6 +49,13 @@ def test_measure_reads_back_the_values():
                 assert flat[i, c].tolist() == want
 
 
+def test_one_table_per_resolution_and_intensity(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert chart.default_table(720) == str(tmp_path / "maintop-linux" / "colour" / "720-i2.npz")
+    assert chart.default_table(1080, 4).endswith("/colour/1080-i4.npz")
+    assert chart.table_name(720, 5) == "720-i5.npz"
+
+
 def test_table_saves_and_loads(tmp_path):
     table = np.random.default_rng(3).random((17, 17, 17, 4, 3)).astype(np.float32)
     path = tmp_path / "720.npz"

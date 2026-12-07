@@ -84,6 +84,17 @@
 *Resolution 1080dpi/360 x 1080 dpi: "<</HWResolution[360 1080]>>setpagedevice"
 *CloseUI: *Resolution
 
+*OpenUI *XHGIntensity/Ink amount (MainTop Intensity): PickOne
+*OrderDependency: 25 AnySetup *XHGIntensity
+*DefaultXHGIntensity: 2
+*XHGIntensity 0/0 (most ink): ""
+*XHGIntensity 1/1: ""
+*XHGIntensity 2/2 (MainTop default): ""
+*XHGIntensity 3/3: ""
+*XHGIntensity 4/4: ""
+*XHGIntensity 5/5 (least ink): ""
+*CloseUI: *XHGIntensity
+
 *OpenUI *XHGDeepBlack/Deep black (textile, more ink): Boolean
 *OrderDependency: 30 AnySetup *XHGDeepBlack
 *DefaultXHGDeepBlack: False

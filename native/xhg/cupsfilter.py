@@ -7,7 +7,8 @@ the PDF that CUPS prepared (application/vnd.cups-pdf: page size, page ranges and
 already applied, so copies is not used here). Each page is rasterised at its own size
 with the colour table in /etc/maintop-linux/colour and written as one job, pass by
 pass, so the backend can print while the next passes are made. Options (from the job,
-or the queue's PPD): Resolution (720dpi, 1080dpi), XHGDeepBlack, XHGRichBlack.
+or the queue's PPD): Resolution (720dpi, 1080dpi), XHGIntensity (MainTop's Intensity:
+0 darkest .. 5 lightest, default 2), XHGDeepBlack, XHGRichBlack.
 """
 import itertools
 import os
@@ -17,7 +18,7 @@ import subprocess
 import tempfile
 
 TABLES = "/etc/maintop-linux/colour"
-DEFAULTS = {"Resolution": "1080dpi", "XHGDeepBlack": "False", "XHGRichBlack": "True"}
+DEFAULTS = {"Resolution": "1080dpi", "XHGIntensity": "2", "XHGDeepBlack": "False", "XHGRichBlack": "True"}
 
 
 def ppd_defaults(path):
@@ -69,10 +70,11 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
     ydpi = 720 if opts["Resolution"].startswith("720") else 1080
     deep = 64 if _true(opts["XHGDeepBlack"]) else None
     rich = _true(opts["XHGRichBlack"])
-    path = os.path.join(tables, f"{ydpi}.npz")
+    intensity = float(opts["XHGIntensity"])
+    path = os.path.join(tables, chart.table_name(ydpi, intensity))
     if not os.path.exists(path):
-        stderr.write(f"ERROR: no colour table for 360 x {ydpi} dpi at {path}; "
-                     "install it with cups/install.sh\n")
+        stderr.write(f"ERROR: no colour table for 360 x {ydpi} dpi at Intensity {intensity:g} "
+                     f"at {path}; install it with cups/install.sh\n")
         return 1
     table, _ = chart.load_table(path)
     with tempfile.TemporaryDirectory(prefix="xhgrip-") as tmp:

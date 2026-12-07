@@ -46,12 +46,23 @@ def make_pdf(tmp_path, svg):
 
 
 def save_tables(folder):
-    """Colour tables in which colours up to 112 give value 3 in K."""
+    """Colour tables for Intensity 2 in which colours up to 112 give value 3 in K, and
+    tables for Intensity 5 that give no ink at all."""
     table = np.zeros((17, 17, 17, 4, 3), np.float32)
     table[:8, :8, :8, 0, 2] = 1
     for ydpi in (720, 1080):
-        chart.save_table(folder / f"{ydpi}.npz", table, ydpi, "test")
+        chart.save_table(folder / chart.table_name(ydpi, 2), table, ydpi, "test")
+        chart.save_table(folder / chart.table_name(ydpi, 5), table * 0, ydpi, "test")
     return str(folder)
+
+
+@tools
+def test_filter_takes_the_table_of_the_intensity(tmp_path):
+    pdf, tables = make_pdf(tmp_path, SVG), save_tables(tmp_path / "colour")
+    out, err = io.BytesIO(), io.StringIO()
+    assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "XHGIntensity=5", str(pdf)], io.BytesIO(), out,
+                           err, tables=tables, environ={}) == 0
+    assert out.getvalue() == b"" and "empty" in err.getvalue()      # the Intensity 5 table has no ink
 
 
 @tools

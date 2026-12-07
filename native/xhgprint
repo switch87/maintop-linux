@@ -12,7 +12,7 @@
   xhgprint convert SPOOL.mrl -o JOB.xhg
                                      turn a spool file into a job file (360 x 720 or 1080 dpi)
   xhgprint chart -o CHART.png        write the colour chart (for the colour table)
-  xhgprint measure CHART.prn [-o TABLE.npz]
+  xhgprint measure CHART.prn [--intensity N] [-o TABLE.npz]
                                      measure MainTop's raster of the chart into a colour table
   xhgprint rip FILE [--width MM] [--dpi 720|1080] -o JOB.xhg
                                      turn a PDF, SVG, PNG, JPEG or TIFF into a job file
@@ -148,17 +148,17 @@ def cmd_measure(a):
         table = chart.measure(mrl)
     except (MrlError, ValueError) as e:
         sys.exit(f"xhgprint: {e}")
-    out = a.output or chart.default_table(mrl.ydpi)
+    out = a.output or chart.default_table(mrl.ydpi, a.intensity)
     chart.save_table(out, table, mrl.ydpi, os.path.basename(a.mrl))
-    print(f"{out}: colour table for 360 x {mrl.ydpi} dpi")
+    print(f"{out}: colour table for 360 x {mrl.ydpi} dpi, Intensity {a.intensity:g}")
 
 
 def _colour_table(a):
     from xhg import chart
-    path = a.table or chart.default_table(a.dpi)
+    path = a.table or chart.default_table(a.dpi, a.intensity)
     if not os.path.exists(path):
-        sys.exit(f"xhgprint: no colour table for 360 x {a.dpi} dpi at {path}; "
-                 "see native/README.md, 'Colour table'")
+        sys.exit(f"xhgprint: no colour table for 360 x {a.dpi} dpi at Intensity {a.intensity:g} "
+                 f"at {path}; see native/README.md, 'Colour table'")
     table, ydpi = chart.load_table(path)
     if ydpi != a.dpi:
         sys.exit(f"xhgprint: {path} is for 360 x {ydpi} dpi, not {a.dpi}")
@@ -296,7 +296,9 @@ def _rip_arguments(p):
     p.add_argument("--width", type=float, help="width on the media in mm (default: the file's own size)")
     p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
     p.add_argument("--page", type=int, default=1, help="page of a PDF (default 1)")
-    p.add_argument("--table", help="colour table (default: the one for --dpi)")
+    p.add_argument("--intensity", type=float, default=2,
+                   help="MainTop's Intensity: 0 darkest .. 5 lightest (default 2); needs its colour table")
+    p.add_argument("--table", help="colour table (default: the one for --dpi and --intensity)")
     p.add_argument("--deep-black", type=int, nargs="?", const=64, metavar="N",
                    help="full black ink where R, G and B are all at most N (default 64)")
     p.add_argument("--no-rich-black", action="store_true",
@@ -332,6 +334,8 @@ def main():
     p.set_defaults(fn=cmd_chart)
     p = sub.add_parser("measure")
     p.add_argument("mrl")
+    p.add_argument("--intensity", type=float, default=2,
+                   help="the Intensity MainTop had when it rasterised the chart (default 2)")
     p.add_argument("-o", "--output")
     p.set_defaults(fn=cmd_measure)
     p = sub.add_parser("rip")

@@ -65,9 +65,18 @@ def measure(mrl):
     return table.reshape(N, N, N, mrl.colours, 3)
 
 
-def default_table(ydpi):
+INTENSITY = 2       # MainTop's default Intensity (Print -> Properties); higher is lighter
+
+
+def table_name(ydpi, intensity=INTENSITY):
+    """File name of the colour table for a resolution and MainTop Intensity: MainTop's
+    Intensity changes the raster (not the drops), so each setting has its own table."""
+    return f"{ydpi}-i{intensity:g}.npz"
+
+
+def default_table(ydpi, intensity=INTENSITY):
     base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    return os.path.join(base, "maintop-linux", "colour", f"{ydpi}.npz")
+    return os.path.join(base, "maintop-linux", "colour", table_name(ydpi, intensity))
 
 
 def save_table(path, table, ydpi, source):
