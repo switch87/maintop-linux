@@ -280,6 +280,36 @@ def test_drops_like_maintop_jobs():
         assert ours == theirs, pair
 
 
+def test_streaming_gives_the_same_passes():
+    pixels = random_pixels(30, 600, seed=7)
+    a = convert.convert(image(30, 600, pixels), job_id=5)
+    b = convert.stream(image(30, 600, pixels), job_id=5)
+    assert (b.setup, b.prepare, b.start, b.end) == (a.setup, a.prepare, a.start, a.end)
+    assert list(b.passes) == a.passes
+
+
+class Counting:
+    """A picture with line(y) that remembers how far it has been read."""
+
+    def __init__(self, mrl):
+        self.all = mrl.lines()
+        self.width, self.height = mrl.width, len(self.all)
+        self.xdpi, self.ydpi, self.colours = mrl.xdpi, mrl.ydpi, mrl.colours
+        self.bytes_per_plane = mrl.bytes_per_plane
+        self.furthest = -1
+
+    def line(self, y):
+        self.furthest = max(self.furthest, y)
+        return self.all[y]
+
+
+def test_streaming_reads_the_picture_as_it_goes():
+    picture = Counting(image(20, 2000, random_pixels(20, 2000, seed=8)))
+    job = convert.stream(picture)
+    next(job.passes)
+    assert picture.furthest < 1000
+
+
 def test_refuses_what_is_not_understood_yet():
     other = MrlFile(header(40, 5, colours=4, xdpi=720, ydpi=360) + esc_s(0x41))
     with pytest.raises(convert.ConvertError, match="360 x 720"):

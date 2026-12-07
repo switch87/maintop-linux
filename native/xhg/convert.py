@@ -151,18 +151,22 @@ class _Lines:
     and 3, as one byte of 0/1 per 720 dpi column."""
 
     def __init__(self, mrl):
-        self.lines = mrl.lines()
+        if hasattr(mrl, "line"):                  # a picture made while it is read
+            self.count, self.get = mrl.height, mrl.line
+        else:
+            lines = mrl.lines()
+            self.count, self.get = len(lines), lines.__getitem__
         self.length = 8 * mrl.bytes_per_plane
         self.first = int.from_bytes(b"\x01\x00" * (self.length // 2), "little")   # first column of each pixel
         self.second = self.first << 8
         self.cache = {}
 
     def __len__(self):
-        return len(self.lines)
+        return self.count
 
     def ink(self, y):
         if y not in self.cache:
-            planes, out = self.lines[y], None
+            planes, out = self.get(y), None
             if planes is not None and any(p.strip(b"\0") for p in planes):
                 out = tuple(tuple(int.from_bytes(b"".join(map(table.__getitem__, p)), "little")
                                   for table in LEVELS) for p in planes)
@@ -248,40 +252,68 @@ def _place(rows, direction, length):
     return bytes(data) + bytes(-len(data) % 64), start, ink_end
 
 
-def convert(mrl, job_id=None, rich_black=True, source=""):
-    """A Job (see jobfile.py) that prints the spool file `mrl` (an MrlFile)."""
+def _check(mrl):
     if mrl.xdpi != 360 or mrl.ydpi not in RESOLUTIONS:
         raise ConvertError(f"only 360 x 720 and 360 x 1080 dpi are understood yet "
                            f"(this file: {mrl.xdpi} x {mrl.ydpi})")
     if mrl.colours != 4:
         raise ConvertError(f"only 4 colours are understood yet (this file: {mrl.colours})")
-    res = RESOLUTIONS[mrl.ydpi]
-    if job_id is None:
-        job_id = (KEY << 16) | (int(time.time()) & 0xFFFF)
+    return RESOLUTIONS[mrl.ydpi]
+
+
+def _passes(mrl, rich_black, res):
+    """The passes as (OP_PASS payload, data), made one at a time. A data pass is held
+    back until the next one is made, because its command names where that one starts."""
     lines = _Lines(mrl)
-    plan, skipped = [], 0              # plan: ("skip", passes) or ("data", data, start, ink_end, dir)
+    pending, skipped, number, made = None, 0, 0, 0
     for q in range(1, (len(lines) - 1 + res.reach) // FEED + 1):
         rows = _rows(lines, q, rich_black, res)
         lines.forget_before(FEED * (q + 1) - res.reach)
         if not rows:
             skipped += 1
             continue
+        direction = made % 2
+        made += 1
+        data, start, ink_end = _place(rows, direction, lines.length)
+        if pending is not None:
+            number += 1
+            pdata, pstart, pend, pdir = pending
+            yield (pass_command(number, len(pdata), FEED, pstart, pend, start, pdir, res.feed_steps),
+                   pdata)
         if skipped:
-            plan.append(("skip", skipped))
+            number += 1
+            yield pass_command(number, 0, FEED * skipped, 0, 0, 0, 0, res.feed_steps), b""
             skipped = 0
-        direction = sum(1 for p in plan if p[0] == "data") % 2
-        plan.append(("data", *_place(rows, direction, lines.length), direction))
-    if not any(p[0] == "data" for p in plan):
+        pending = (data, start, ink_end, direction)
+    if pending is None:
         raise ConvertError("there is nothing to print in this file")
-    passes = []
-    for i, p in enumerate(plan):
-        if p[0] == "skip":
-            passes.append((pass_command(i + 1, 0, FEED * p[1], 0, 0, 0, 0, res.feed_steps), b""))
-            continue
-        _, data, start, ink_end, direction = p
-        following = [s for s in plan[i + 1:] if s[0] == "data"]
-        next_start = following[0][2] if following else ink_end
-        passes.append((pass_command(i + 1, len(data), FEED, start, ink_end, next_start, direction,
-                                    res.feed_steps), data))
-    setup, prepare, start, end = _job_commands(mrl, job_id, res)
+    data, start, ink_end, direction = pending
+    yield (pass_command(number + 1, len(data), FEED, start, ink_end, ink_end, direction,
+                        res.feed_steps), data)
+
+
+def _job_id(job_id):
+    return (KEY << 16) | (int(time.time()) & 0xFFFF) if job_id is None else job_id
+
+
+def convert(mrl, job_id=None, rich_black=True, source=""):
+    """A Job (see jobfile.py) that prints the spool file or raster `mrl`."""
+    res = _check(mrl)
+    passes = list(_passes(mrl, rich_black, res))
+    setup, prepare, start, end = _job_commands(mrl, _job_id(job_id), res)
     return Job(setup, prepare, start, passes, end, source)
+
+
+class StreamJob:
+    """A job whose passes (an iterator) are made while it is sent."""
+
+    def __init__(self, setup, prepare, start, passes, end, source=""):
+        self.setup, self.prepare, self.start = setup, prepare, start
+        self.passes, self.end, self.source = passes, end, source
+
+
+def stream(mrl, job_id=None, rich_black=True, source=""):
+    """Like convert(), but the passes are made one at a time while they are sent."""
+    res = _check(mrl)
+    setup, prepare, start, end = _job_commands(mrl, _job_id(job_id), res)
+    return StreamJob(setup, prepare, start, _passes(mrl, rich_black, res), end, source)
