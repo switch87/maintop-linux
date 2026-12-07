@@ -101,3 +101,15 @@ def test_each_mapped_field_decodes_as_the_vendor_tool_shows_it():
         assert fields[key].sub == sub and fields[key].offset == offset, key
         assert fields[key].value({sub: bytes(payload)}) == shown, key
 
+
+
+def test_firmware_from_the_answer_to_0x31():
+    payload = bytearray(94)
+    payload[74:82] = bytes([1, 1, 8, ord("a"), 1, 1, 1, ord("a")])
+    assert board.firmware({0x31: bytes(payload)}) == "M:1.1.8a C:1.1.1a"
+    assert board.firmware({}) == ""
+
+
+def test_the_panel_does_maintenance_station_and_machine():
+    assert set(board.PANEL) == {"Maintenance", "Station", "Machine"}
+    assert all("panel" in text for text in board.PANEL.values())

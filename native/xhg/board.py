@@ -75,6 +75,26 @@ FIELDS = (
 )
 
 
+# What the printer's own panel does (vendor's "C7 control panel menu instructions", chapters 4 and 5);
+# xhgcal points there instead of rebuilding it.
+PANEL = {
+    "Maintenance": "Nozzle check and cleaning are on the printer's panel: OPERATION, then PRINT NOZZLE or "
+                   "CLEANING (automatic, or pump, wipe and nozzle clean by hand).",
+    "Station": "Cap, wipe and spit settings are on the printer's panel: SETUP, then STATION SETUP.",
+    "Machine": "Machine settings are on the printer's panel: SETUP, then SYSTEM SETUP (MACHINE SET: hold the "
+               "right key and press confirm; set by the factory).",
+}
+
+
+def firmware(blocks):
+    """The firmware versions as the vendor tool shows them, from the answer to 0x31."""
+    payload = blocks.get(0x31)
+    if payload is None or len(payload) < 82:
+        return ""
+    main, car = payload[74:78], payload[78:82]
+    return f"M:{main[0]}.{main[1]}.{main[2]}{chr(main[3])} C:{car[0]}.{car[1]}.{car[2]}{chr(car[3])}"
+
+
 def read_blocks(sender, reads=READS, wait_busy=None, timeout=120):
     """{sub-command: answer payload} for every read."""
     return {sub: sender.query(P.query_payload(sub, args), timeout=timeout, wait_busy=wait_busy).payload

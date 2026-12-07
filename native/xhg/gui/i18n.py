@@ -33,6 +33,18 @@ NL = {
         "Dit print de nulpunttest: 120 x 70 mm, een beetje zwarte inkt. Ligt het papier klaar?",
     "Printing the origin test...": "Bezig met de nulpunttest...",
     "Origin test printed.": "Nulpunttest geprint.",
+    "Firmware: {}": "Firmware: {}",
+    "Nozzle check and cleaning are on the printer's panel: OPERATION, then PRINT NOZZLE or CLEANING "
+    "(automatic, or pump, wipe and nozzle clean by hand).":
+        "De spuitmondtest en het reinigen zitten op het paneel van de printer: OPERATION, dan PRINT NOZZLE "
+        "of CLEANING (automatisch, of met de hand pompen, wissen en spuitmonden reinigen).",
+    "Cap, wipe and spit settings are on the printer's panel: SETUP, then STATION SETUP.":
+        "De instellingen van dop, wisser en spuwen zitten op het paneel van de printer: SETUP, dan "
+        "STATION SETUP.",
+    "Machine settings are on the printer's panel: SETUP, then SYSTEM SETUP (MACHINE SET: hold the right key "
+    "and press confirm; set by the factory).":
+        "De machine-instellingen zitten op het paneel van de printer: SETUP, dan SYSTEM SETUP (MACHINE SET: "
+        "houd de rechtertoets in en druk op bevestigen; ingesteld door de fabriek).",
 }
 
 

@@ -75,18 +75,22 @@ class MainWindow(QMainWindow):
         self.tabs.clear()
         self.tabs.addTab(self._info_tab(blocks), tr("Info"))
         for group, rows in board.by_group(blocks, self.fields).items():
-            extra = self._origin_box() if group == "Print setup" else None
-            self.tabs.addTab(self._group_tab(rows, extra), tr(group))
+            extras = [self._origin_box()] if group == "Print setup" else []
+            if group in board.PANEL:
+                note = QLabel(tr(board.PANEL[group]))
+                note.setWordWrap(True)
+                extras.append(note)
+            self.tabs.addTab(self._group_tab(rows, extras), tr(group))
         self.tabs.setCurrentIndex(max(current, 0))
 
-    def _group_tab(self, rows, extra=None):
-        if not rows and extra is None:
+    def _group_tab(self, rows, extras=()):
+        if not rows and not extras:
             return QLabel(tr("Nothing here yet."))
         page = QWidget()
         outer = QVBoxLayout(page)
         form = QFormLayout()
         outer.addLayout(form)
-        if extra is not None:
+        for extra in extras:
             outer.addWidget(extra)
         outer.addStretch(1)
         for field, value in rows:
@@ -139,4 +143,9 @@ class MainWindow(QMainWindow):
             for j, text in enumerate((f"{sub:#04x}", str(offset), f"{value:04x}", str(value))):
                 table.setItem(i, j, QTableWidgetItem(text))
         table.verticalHeader().setVisible(False)
-        return table
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        self.firmware = QLabel(tr("Firmware: {}").format(board.firmware(blocks) or "?"))
+        layout.addWidget(self.firmware)
+        layout.addWidget(table)
+        return page

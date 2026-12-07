@@ -104,3 +104,20 @@ def test_origin_test_is_not_printed_without_yes(monkeypatch):
                    print_origin_test=lambda: printed.append(1), confirm=lambda text: False)
     w.origin_print.click()
     assert printed == []
+
+
+def test_info_shows_the_firmware_and_tabs_point_to_the_panel(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    payload = bytearray(94)
+    payload[:8] = struct.pack("<4H", 0x31, 1, 0, 2)
+    payload[74:82] = bytes([1, 1, 8, ord("a"), 1, 1, 1, ord("a")])
+    w = MainWindow(lambda: {0x31: bytes(payload)}, run=now, fields=FIELDS)
+    w.refresh()
+    assert "M:1.1.8a" in w.firmware.text()
+    maintenance = w.tabs.widget(1 + list(board.GROUPS).index("Maintenance"))
+    labels = [l.text() for l in maintenance.findChildren(QtWidgets.QLabel)] or [maintenance.text()]
+    assert any("panel" in t for t in labels)
+
+
+def test_every_panel_note_has_a_dutch_text():
+    assert all(text in i18n.NL for text in board.PANEL.values())
