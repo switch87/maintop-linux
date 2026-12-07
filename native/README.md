@@ -138,6 +138,8 @@ raster image prints at its own resolution if it has one, otherwise give
 `go` does `rip` and `print` in one go: it rasterises the picture band by
 band and sends each pass as soon as it is ready, so a large print starts
 after a few seconds and needs little memory. Like `print`, it asks first.
+To print straight from Inkscape or any other program, install the CUPS
+queue: see [Printing from Inkscape and other programs](../docs/print-from-programs.md).
 
 `--deep-black` gives every pixel whose R, G and B are all at most 64 (or the
 number you give) full black ink, with C, M and Y under it. MainTop only does

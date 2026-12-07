@@ -45,6 +45,9 @@ Experimental:
   print while it rasterises), with colours measured once
   from MainTop; a photo of 214 × 277 mm printed that way looked like
   MainTop's print of it.
+- A [CUPS print queue](docs/print-from-programs.md) puts the printer in the
+  print dialog of Inkscape and other programs, through the native RIP; it
+  has been tested up to the print data, not yet on paper.
 - The [Raspberry Pi print server](docs/print-server.md) has not been tested
   on a printer yet.
 
@@ -97,6 +100,7 @@ ON LINE.
 - [Troubleshooting](docs/troubleshooting.md)
 - [How it works](docs/how-it-works.md): why a driver is needed and what it does
 - [Protocol notes](docs/protocol.md): what is known about the USB protocol
+- [Printing from Inkscape and other programs](docs/print-from-programs.md) (experimental)
 - [Print server on a Raspberry Pi](docs/print-server.md) (experimental)
 
 ## Reporting problems
