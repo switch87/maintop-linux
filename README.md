@@ -41,7 +41,8 @@ Experimental:
   calibration pattern, came out right), and can turn a MainTop spool file
   into print data itself (360×720 and 360×1080 dpi, photos included; three
   small test prints looked the same as MainTop's). It can also rasterise
-  PNG, JPEG and TIFF itself (`xhgprint rip`), with colours measured once
+  PDF, SVG, PNG, JPEG and TIFF itself (`xhgprint rip`, or `xhgprint go` to
+  print while it rasterises), with colours measured once
   from MainTop; a photo of 214 × 277 mm printed that way looked like
   MainTop's print of it.
 - The [Raspberry Pi print server](docs/print-server.md) has not been tested

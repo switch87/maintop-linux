@@ -81,8 +81,10 @@ and Y that MainTop adds under full black.
 
 ### Colour table and RIP
 
-`rip` turns a PNG, JPEG or TIFF into a job file without MainTop, with
-MainTop's colours. It needs numpy and Pillow, and a colour table per
+`rip` turns a PDF, SVG, PNG, JPEG or TIFF into a job file without MainTop,
+and `go` prints it straight away; both use MainTop's colours. They need
+numpy and Pillow, poppler (`pdfinfo`, `pdftoppm`) for PDF, librsvg
+(`rsvg-convert`) for SVG, and a colour table per
 resolution. You make the tables once with MainTop; nothing is printed and no
 ink is used:
 
@@ -115,6 +117,10 @@ MainTop's raster does not depend on the Intensity setting (that is applied
 when the job is converted), so the tables do not either.
 
 ```bash
+native/xhgprint go design.svg --dpi 1080
+```
+
+```bash
 native/xhgprint rip picture.png --width 100 --dpi 1080 -o picture.xhg
 ```
 
@@ -122,8 +128,24 @@ native/xhgprint rip picture.png --width 100 --dpi 1080 -o picture.xhg
 native/xhgprint print picture.xhg
 ```
 
-`--width` is the width on the media in mm; the height follows from the
-picture. Transparency becomes white. The RIP spreads the dots with a
+A PDF or SVG prints at its own size (the page size set in Inkscape or
+VectorCraft) unless you give `--width`, the width on the media in mm; the
+height always follows from the picture. Vectors and text are rasterised
+directly at the printer's resolution. `--page` picks a page of a PDF. A
+raster image prints at its own resolution if it has one, otherwise give
+`--width`. Transparency becomes white.
+
+`go` does `rip` and `print` in one go: it rasterises the picture band by
+band and sends each pass as soon as it is ready, so a large print starts
+after a few seconds and needs little memory. Like `print`, it asks first.
+
+`--deep-black` gives every pixel whose R, G and B are all at most 64 (or the
+number you give) full black ink, with C, M and Y under it. MainTop only does
+that for pure black (0, 0, 0): at 32 it puts a third of the black, at 64
+almost none, so a "black" that is not quite 0 prints as C, M and Y. Use it
+for deep black on textile; it uses more ink.
+
+The RIP spreads the dots with a
 blue-noise pattern of its own instead of MainTop's FM screen, so single dots
 sit elsewhere, but the amount of ink per colour follows MainTop: for a photo
 of 27 × 35 mm it differed from MainTop's raster by 1 to 3 % per 1 mm block.
