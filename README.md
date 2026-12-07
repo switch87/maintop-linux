@@ -42,7 +42,8 @@ Experimental:
   into print data itself (360×720 and 360×1080 dpi, photos included; three
   small test prints looked the same as MainTop's). It can also rasterise
   PNG, JPEG and TIFF itself (`xhgprint rip`), with colours measured once
-  from MainTop; not printed yet.
+  from MainTop; a photo of 214 × 277 mm printed that way looked like
+  MainTop's print of it.
 - The [Raspberry Pi print server](docs/print-server.md) has not been tested
   on a printer yet.
 

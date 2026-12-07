@@ -127,6 +127,9 @@ picture. Transparency becomes white. The RIP spreads the dots with a
 blue-noise pattern of its own instead of MainTop's FM screen, so single dots
 sit elsewhere, but the amount of ink per colour follows MainTop: for a photo
 of 27 × 35 mm it differed from MainTop's raster by 1 to 3 % per 1 mm block.
+On 2026-12-07 the same photo, ripped at 214 × 277 mm (360×720 dpi, 78
+passes, 24 s to rip and convert), printed without MainTop or Wine and looked
+like MainTop's print of it.
 
 `status` only asks the board the questions the calibration tool asks when it
 connects. Right after a job, or just after switching on, the board refuses
