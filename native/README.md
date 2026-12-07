@@ -79,6 +79,55 @@ same. Where MainTop makes a pseudo-random choice
 converter uses a pattern of its own. `--no-rich-black` leaves out the C, M
 and Y that MainTop adds under full black.
 
+### Colour table and RIP
+
+`rip` turns a PNG, JPEG or TIFF into a job file without MainTop, with
+MainTop's colours. It needs numpy and Pillow, and a colour table per
+resolution. You make the tables once with MainTop; nothing is printed and no
+ink is used:
+
+1. Write the colour chart. MainTop 5.3 cannot read it as PNG, so use BMP:
+
+   ```bash
+   native/xhgprint chart -o ~/.local/share/maintop-linux/colour/chart.bmp
+   ```
+
+2. In MainTop DTP: File → New, page 170 × 175 mm with Spacing 0 on all four
+   sides. File → Import Picture: the chart (through drive `Z:`), Paper
+   Adjust **Designate Width** 162.56 mm. Print → Properties: **v360x720**,
+   Auto-set Paper, OK. Check that the print dialog says 100 % and
+   162.56 mm wide, then **Print to File**, for example
+   `C:\MainTop\TEST\chart_v360x720.prn`. Do the same with **v360x1080**.
+   Properties → OK changes MainTop's printer settings, so set your own
+   resolution back afterwards.
+3. Measure both files. The tables go to `~/.local/share/maintop-linux/colour/`:
+
+   ```bash
+   native/xhgprint measure ~/.local/share/wineprefixes/maintop/drive_c/MainTop/TEST/chart_v360x720.prn
+   ```
+
+   ```bash
+   native/xhgprint measure ~/.local/share/wineprefixes/maintop/drive_c/MainTop/TEST/chart_v360x1080.prn
+   ```
+
+The tables are measured from MainTop and its curve: keep them to yourself.
+MainTop's raster does not depend on the Intensity setting (that is applied
+when the job is converted), so the tables do not either.
+
+```bash
+native/xhgprint rip picture.png --width 100 --dpi 1080 -o picture.xhg
+```
+
+```bash
+native/xhgprint print picture.xhg
+```
+
+`--width` is the width on the media in mm; the height follows from the
+picture. Transparency becomes white. The RIP spreads the dots with a
+blue-noise pattern of its own instead of MainTop's FM screen, so single dots
+sit elsewhere, but the amount of ink per colour follows MainTop: for a photo
+of 27 × 35 mm it differed from MainTop's raster by 1 to 3 % per 1 mm block.
+
 `status` only asks the board the questions the calibration tool asks when it
 connects. Right after a job, or just after switching on, the board refuses
 those questions for a short while; `status` then waits up to two minutes.

@@ -132,6 +132,7 @@ def cmd_chart(a):
     from PIL import Image
     from xhg import chart
     img = chart.make()
+    os.makedirs(os.path.dirname(os.path.abspath(a.output)), exist_ok=True)
     Image.fromarray(img).save(a.output, dpi=(360, 360))
     h, w = img.shape[:2]
     print(f"{a.output}: {w} x {h} pixels, {w * 25.4 / 360:.2f} x {h * 25.4 / 360:.2f} mm at 360 dpi")

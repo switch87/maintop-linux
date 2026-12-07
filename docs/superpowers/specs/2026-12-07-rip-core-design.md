@@ -46,7 +46,8 @@ of the levels 0, 16, 32, …, 240, 255 for R, G and B. Patches of 32 × 32
 pixels in a grid of 70 columns, with a white border of 32 pixels around the
 grid. At 360 dpi that is about 16 × 16 cm. Patch *i* (R slowest, B fastest)
 sits at column *i* mod 70, row *i* // 70. The chart is made by
-`chart.make()`; `xhgprint chart -o chart.png` writes it.
+`chart.make()`; `xhgprint chart -o chart.bmp` writes it (MainTop 5.3 could
+not read the chart as PNG).
 
 **Rasterising it in MainTop**, once per vertical resolution (720 and 1080),
 by hand or headless: new page, File → Import Picture with Paper Adjust
