@@ -50,9 +50,10 @@ def _coefficients():
                         0x30, 20 + 10 * m + 2 * p)
 
 
-# Where each value is: docs/board-parameters.md. PRT ORIGIN is not confirmed yet (part 2).
+# Where each value is: docs/board-parameters.md. PRT ORIGIN (1/180 inch on the board) is shown in
+# mm, as the printer's panel shows it; confirmed on the panel on 2026-12-07.
 FIELDS = (
-    Field("prt_origin", "PRT ORIGIN:", "Print setup", 0x31, 16, unit="1/180 in"),
+    Field("prt_origin", "PRT ORIGIN:", "Print setup", 0x31, 16, unit="mm", scale=25.4 / 180),
     Field("print_offset", "PRINT OFFSET:", "Print setup", 0x30, 80, unit="mm"),
     Field("feather_mode", "FEATHER MODE:", "Print setup", 0x30, 84, "<B",
           choices=("MODE1", "MODE2", "MODE3", "MODE4", "MODE5", "MODE6")),

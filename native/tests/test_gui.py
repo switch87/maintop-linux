@@ -73,3 +73,11 @@ def test_window_shows_named_values(monkeypatch):
     w = MainWindow(lambda: {0x31: bytes(payload)}, run=now, fields=(media,))
     w.refresh()
     assert texts(w.tabs.widget(2)) == ["Photo"]
+
+
+def test_window_shows_decimals_once(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    origin = board.Field("origin", "PRT ORIGIN:", "Print setup", 0x31, 16, unit="mm", scale=25.4 / 180)
+    w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=(origin,))
+    w.refresh()
+    assert texts(w.tabs.widget(1))[0] == "57.9 mm"

@@ -4,6 +4,8 @@ import os
 import struct
 import sys
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
@@ -68,7 +70,7 @@ def test_fields_are_consistent():
 
 MAPPED = [
     # key, sub, offset, raw value on 2026-12-07, value as the vendor tool shows it
-    ("prt_origin", 0x31, 16, 410, 410),
+    ("prt_origin", 0x31, 16, 410, pytest.approx(57.856, abs=0.001)),
     ("print_offset", 0x30, 80, 50, 50),
     ("feather_mode", 0x30, 84, 0, "MODE1"),
     ("feather_depth", 0x30, 85, 60, 60),
