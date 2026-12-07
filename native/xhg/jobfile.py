@@ -19,6 +19,69 @@ import struct
 from . import protocol as P
 
 FILE_MAGIC = b"XHGJOB01"
+STREAM_MAGIC = b"XHGSTRM1"
+END_OF_PASSES = struct.pack("<II", 0xFFFFFFFF, 0)
+
+
+class StreamJob:
+    """A job whose passes (an iterator) are made, or read, while it is sent."""
+
+    def __init__(self, setup, prepare, start, passes, end, source=""):
+        self.setup, self.prepare, self.start = setup, prepare, start
+        self.passes, self.end, self.source = passes, end, source
+
+
+def write_stream(job, f):
+    """Write a job as a print stream (b"XHGSTRM1", u32 length of a JSON header with
+    setup, prepare, start, end and source, then per pass u32 command length, u32 data
+    length, command, data, and an end marker); each pass is flushed as soon as it is made."""
+    head = json.dumps({"source": job.source, "setup": [p.hex() for p in job.setup],
+                       "prepare": job.prepare.hex(), "start": job.start.hex(),
+                       "end": job.end.hex()}).encode()
+    f.write(STREAM_MAGIC + struct.pack("<I", len(head)) + head)
+    for command, data in job.passes:
+        f.write(struct.pack("<II", len(command), len(data)) + command + data)
+        f.flush()
+    f.write(END_OF_PASSES)
+    f.flush()
+
+
+def _read_exactly(f, n):
+    data = b""
+    while len(data) < n:
+        more = f.read(n - len(data))
+        if not more:
+            raise ValueError("the print stream ends in the middle of a job")
+        data += more
+    return data
+
+
+def read_stream(f):
+    """The jobs of a print stream, one by one; a job's passes are read as they arrive."""
+    while True:
+        magic = f.read(len(STREAM_MAGIC))
+        if not magic:
+            return
+        magic += _read_exactly(f, len(STREAM_MAGIC) - len(magic))
+        if magic != STREAM_MAGIC:
+            raise ValueError("not a print stream")
+        (n,) = struct.unpack("<I", _read_exactly(f, 4))
+        head = json.loads(_read_exactly(f, n))
+
+        def passes():
+            while True:
+                lc, ld = struct.unpack("<II", _read_exactly(f, 8))
+                if lc == 0xFFFFFFFF:
+                    return
+                command = _read_exactly(f, lc)
+                yield command, _read_exactly(f, ld) if ld else b""
+
+        rest = passes()
+        yield StreamJob([bytes.fromhex(p) for p in head["setup"]], bytes.fromhex(head["prepare"]),
+                        bytes.fromhex(head["start"]), rest, bytes.fromhex(head["end"]),
+                        head.get("source", ""))
+        for _ in rest:              # the reader stopped early: skip the rest of this job
+            pass
 
 
 class Job:

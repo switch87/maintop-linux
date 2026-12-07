@@ -27,7 +27,7 @@ import struct
 import time
 
 from . import protocol as P
-from .jobfile import Job
+from .jobfile import Job, StreamJob
 
 NOZZLES = 180
 FEED = 107                      # paper feed per pass in lines (pass command u32 at 32)
@@ -302,14 +302,6 @@ def convert(mrl, job_id=None, rich_black=True, source=""):
     passes = list(_passes(mrl, rich_black, res))
     setup, prepare, start, end = _job_commands(mrl, _job_id(job_id), res)
     return Job(setup, prepare, start, passes, end, source)
-
-
-class StreamJob:
-    """A job whose passes (an iterator) are made while it is sent."""
-
-    def __init__(self, setup, prepare, start, passes, end, source=""):
-        self.setup, self.prepare, self.start = setup, prepare, start
-        self.passes, self.end, self.source = passes, end, source
 
 
 def stream(mrl, job_id=None, rich_black=True, source=""):

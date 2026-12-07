@@ -69,6 +69,9 @@ def matrix(size=SIZE, cache_dir=None):
         ranks = np.load(path)
     else:
         ranks = generate(size)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        np.save(path, ranks)
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            np.save(path, ranks)
+        except OSError:
+            pass            # no cache (for example the CUPS filter as user lp): generate each time
     return ((ranks + 0.5) / (size * size)).astype(np.float32)

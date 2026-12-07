@@ -33,6 +33,12 @@ def test_same_matrix_every_time():
     assert (bluenoise.generate(size=16) == bluenoise.generate(size=16)).all()
 
 
+def test_matrix_without_a_cache(tmp_path):
+    blocked = tmp_path / "file"
+    blocked.write_text("not a folder")
+    assert bluenoise.matrix(size=16, cache_dir=str(blocked / "cache")).shape == (16, 16)
+
+
 def test_matrix_is_cached(tmp_path):
     first = bluenoise.matrix(size=16, cache_dir=str(tmp_path))
     assert os.listdir(tmp_path) == ["bluenoise-16.npy"]
