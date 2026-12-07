@@ -220,8 +220,9 @@ without printing. The file only runs to the last line with ink.
     data. With `c & 0x80` the data is PackBits-compressed. Trailing zero bytes
     are left out, and so are planes without ink at the end of a line.
 - `ESC S` with tag `41` ends the job.
-- Pixels have 2 bits, the first pixel in the high bits. In the file seen,
-  the picture is mirrored left to right. The planes are K, C, M and Y
+- Pixels have 2 bits, the first pixel in the high bits. An imported photo
+  was not mirrored (the first spool file seen, of a test design, looked
+  mirrored; not checked further). The planes are K, C, M and Y
   (confirmed by tracing them to the nozzle rows, see
   [From pixels to drops](#from-pixels-to-drops)).
 
