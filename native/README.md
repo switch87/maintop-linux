@@ -159,6 +159,30 @@ connects. Right after a job, or just after switching on, the board refuses
 those questions for a short while; `status` then waits up to two minutes.
 `print` asks for confirmation first.
 
+## Calibration tool (xhgcal)
+
+`xhgcal` is a window for what the vendor's head calibration tool does with
+the board. Part 1 of 5 ([design](../docs/superpowers/specs/2026-12-07-calibration-tool-design.md)):
+it reads the board's parameters and shows them under the vendor tool's
+labels (PRT ORIGIN, PRINT OFFSET, feather, PULSES and the COEFFICIENT per
+media and pass number, BI-DIR, ink order), and every answer raw on the Info
+tab. It prints nothing and changes nothing. Where each value is:
+[Board parameters](../docs/board-parameters.md). It needs PySide6.
+
+```bash
+native/xhgcal
+```
+
+```bash
+desktop/install-xhgcal.sh
+```
+
+The second command adds it to the application menu. The printer is opened
+only while reading, so MainTop, the vendor tool and CUPS can use it the rest
+of the time. On 2026-12-07 every value it showed matched the vendor tool's
+screen and its parameter export. The vendor tool keeps some settings behind
+a password (ADVANCED...); `xhgcal` does not try to get round it.
+
 ## Safety
 
 - **One program at a time.** If MainTop, the Print Manager or the

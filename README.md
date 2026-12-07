@@ -59,11 +59,11 @@ it works (see [Reporting problems](#reporting-problems)).
 | Path | What |
 |---|---|
 | [`ezusbwine/`](ezusbwine) | The Wine driver: source, INF file, Makefile, install script |
-| [`desktop/`](desktop) | Adds MainTop, the Print Manager and the calibration tool to your application menu |
+| [`desktop/`](desktop) | Adds MainTop, the Print Manager and the calibration tool to your application menu; `install-xhgcal.sh` adds the native calibration tool |
 | [`udev/`](udev) | udev rule that gives your user access to the printer |
 | [`printserver/`](printserver) | Optional: share the printer from a Raspberry Pi over the network (USB/IP) |
 | [`tools/ezcap.py`](tools/ezcap.py) | Reads the USB captures the driver writes |
-| [`native/`](native) | Experimental: a native Linux sender without Wine (recorded jobs, MainTop spool files) |
+| [`native/`](native) | Experimental: native printing without Wine (`xhgprint`, own RIP, CUPS queue) and a calibration tool (`xhgcal`) |
 | [`docs/`](docs) | Tutorial and background |
 
 **Not included:** MainTop, the printer curves, the calibration tool or any

@@ -5,7 +5,7 @@ import threading
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import (QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton,
-                               QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+                               QScrollArea, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import board
 from .i18n import tr
@@ -83,7 +83,10 @@ class MainWindow(QMainWindow):
             edit = QLineEdit(f"{text} {field.unit}".strip() if text else "")
             edit.setReadOnly(True)
             form.addRow(field.label, edit)
-        return page
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(page)
+        return scroll
 
     def _info_tab(self, blocks):
         rows = [(sub, offset, value) for sub, payload in sorted(blocks.items())
