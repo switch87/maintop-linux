@@ -1,0 +1,81 @@
+# Board parameters
+
+What the vendor's head calibration tool (`CalibrationTool_1.0.17.exe`) reads
+from the board, and where each value is in the answers. Found on 2026-12-07
+by opening the tool on a virtual screen with ezusbwine recording, comparing
+its screens and its own parameter export (MORE... → EXPORT, an ini file)
+with the answers. Nothing was written to the board. Offsets are in the
+answer's payload (the 94 bytes after the 32-byte header); the first 8 bytes
+are the status words (op, ok, f4, state). Values are those of one printer
+on 2026-12-07.
+
+## Which queries the tool sends
+
+| When | Queries |
+|---|---|
+| Connecting (ON LINE) | `0x30` (arguments `01 00 11 00`), `0x31`, `0x32` |
+| ADVANCED... | `0x31`, then it asks for a password; not opened |
+| MORE... | `0x43` |
+| MORE... → EXPORT | `0x32`, `0x43`; the rest comes from what it read on connecting |
+| MORE... → GET INFO... | `0x4c` once, then `0x4b` many times: the board's log as text lines (CRLF), 80 bytes per answer from offset 8. It stopped with "get data failed" on this board. |
+| Earlier sessions also | `0x45`, `0x35` (job setup) and a write `0x46` when it starts a pattern |
+
+## Answer to `0x30`
+
+| Offset | Type | Value | Tool label | Export key |
+|---|---|---|---|---|
+| 8 | u32 | 409600 | VERTI-AXIS PULSES | `[STEP] StepPulse` |
+| 18 | u16 | 5642 | COEFFICIENT, 1 pass | `Step_1Pass` |
+| 20–28 | 5 × u16 | 5645 5645 8070 8070 5645 | COEFFICIENT, DYE 2, 3, 4, 6, 8 pass | `StepDYE_<n>Pass` |
+| 30–38 | 5 × u16 | 5645 5645 8070 8070 8070 | ECO | `StepECO_<n>Pass` |
+| 40–48 | 5 × u16 | 5645 5645 8070 8070 8070 | Photo | `StepPhoto_<n>Pass` |
+| 50–58 | 5 × u16 | 5645 × 5 | Film | `StepFilm_<n>Pass` |
+| 60–68 | 5 × u16 | 5645 × 5 | PVC | `StepPVC_<n>Pass` |
+| 70–78 | 5 × u16 | 5645 × 5 | Others | `StepOthers_<n>Pass` |
+| 80 | u16 | 50 | PRINT OFFSET (mm) | `[PRINT] StartOffset` |
+| 82 | u16 | 48 | (not shown) | `[PRINT] Config1` |
+| 84 | u8 | 0 | FEATHER MODE (0 = MODE1) | `[PRINT] ThitherMode` |
+| 85 | u8 | 60 | FEATHER DEPTH (%) | `[PRINT] ThitherDepth` |
+| 86 | u8 | 2 | PRINT MEDIA (0 DYE, 1 ECO, 2 Photo, 3 Film, 4 PVC, 5 Others), probably | `[STEP] StepMedia` |
+| 90 | u8 | 2 | colour bar MARGIN (mm), probably | `[PRINT] BarMargin` |
+| 91 | u8 | 4 | colour bar WIDTH (mm) | `[PRINT] BarWidth` |
+
+The status line of the tool shows `ST:5642-5645-5645-8070-8070-8070`: the
+first six coefficients.
+
+## Answer to `0x31`
+
+| Offset | Type | Value | Tool label | Export key |
+|---|---|---|---|---|
+| 8 | u16 | 2200 | unknown (ADVANCED, behind the password?) | – |
+| 10 | u16 | 80 | unknown | – |
+| 12 | u16 | 18 | (not shown) | `[PRINT] Config2` |
+| 14 | u16 | 1491 | unknown; the board's log writes swath positions as `Pos(+1491)` | – |
+| 16 | u16 | 410 | very likely PRT ORIGIN (ADVANCED), in 1/180 inch: MainTop's print data puts pixel 0 at 417.5 = 410 + the black row's offset | – |
+| 20, 21, 22 | u8 | 21 22 24 | BI-DIR at SPEED HIGH, MID, LOW (status line `BD:21-22-24`) | `[BIDIR1] High`, `Mid`, `Low` |
+| 23–31 | 3 × 3 u8 | 20 22 24 | three more sets, unknown | – |
+| 34–39 | u8 | 5 4 3 2 1 0 | ink order K1 Y1 M2 M1 C2 C1 (status line `KYMMCC`) | `[INKORDER]` |
+| 72 | u16 | 10049 | (not shown) | `[CONFIG] Value` |
+| 74–77 | 4 u8 | 1 1 8 `a` | firmware of the main board, `M:1.1.8a` | – |
+| 78–81 | 4 u8 | 1 1 1 `a` | firmware of the carriage board, `C:1.1.1a` | – |
+
+Not yet known: bytes 32–33 (4 5), 40–47 (4 3 5 2 6 1 7 0), 48–50 (100 76
+60), 52–59 (8 9 54 0, twice), 60 (u16 4000), 64–71, 82–85 (`MC`, 8, 8).
+
+## Answers to `0x32` and `0x43`
+
+`0x32` was all zero. `0x43`: zero at 8–15, u16 4000 at 16, u16 276 at 24,
+bytes 1 1 1 25 25 25 2 28 at 28–35. The export's zero values come from these
+two: the colour alignment (`[ALIGN1_L<-R]` and `[ALIGN1_L->R]`, five values
+each), FEED BEFOR PRINT and FEED AFTER PRINT (`[PrintFeed]`, in mm), and
+`[WAVE] TYPE`, `VOL`. Which offset holds which is found when a value is
+changed (part 2 onwards).
+
+## Main window values on 2026-12-07
+
+BI-DIR SPEED HIGH 21; PRINT MEDIA Photo, PASS NUM 4PASS, PULSES 409600,
+COEFFICIENT 8070; PRT DIR BI-DIR, PRT SPD HIGH, FEATHER MODE MODE1, FEATHER
+DEPTH 60 %, COLOR OFF, WIDTH 4 mm, MARGIN 2 mm, HORI SKIP BLANK ON, VERTI
+SKIP BLANK ON, PRINT OFFSET 50 mm; FEED BEFOR PRINT 0 mm, FEED AFTER PRINT
+0 mm. PRT DIR, PRT SPD, COLOR and the two SKIP BLANK settings are probably
+bits of `Config1` or `Config2`.
