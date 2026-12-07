@@ -77,6 +77,9 @@ moves MainTop's prints but not native ones. Part 2 confirms this.
   reference they want (the paper's edge, for example) and the length of the
   ruler, and types them in; the tool works out the new value, shows old and
   new, and writes it after confirmation.
+  *Found in part 2:* PRT ORIGIN is set on the printer's own panel; the vendor
+  tool's own setting for it is behind a password. So `xhgcal` works out the
+  value and tells the user what to set on the panel instead of writing it.
 - **The native driver follows the board.** `Sender` already receives the
   answer to `0x35` at the start of every job. It takes the origin from it and
   shifts the start positions of every pass (u16 at 46, 48 and 50) by the

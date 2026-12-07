@@ -162,12 +162,21 @@ those questions for a short while; `status` then waits up to two minutes.
 ## Calibration tool (xhgcal)
 
 `xhgcal` is a window for what the vendor's head calibration tool does with
-the board. Part 1 of 5 ([design](../docs/superpowers/specs/2026-12-07-calibration-tool-design.md)):
+the board. Parts 1 and 2 of 5 ([design](../docs/superpowers/specs/2026-12-07-calibration-tool-design.md)):
 it reads the board's parameters and shows them under the vendor tool's
 labels (PRT ORIGIN, PRINT OFFSET, feather, PULSES and the COEFFICIENT per
 media and pass number, BI-DIR, ink order), and every answer raw on the Info
-tab. It prints nothing and changes nothing. Where each value is:
+tab. It changes no parameter. Where each value is:
 [Board parameters](../docs/board-parameters.md). It needs PySide6.
+
+**Origin.** PRT ORIGIN, where the left edge of every page is, is set on the
+printer's own panel. On the Print setup tab, *Print origin test...* prints
+an L of 100 × 50 mm whose corner is the page origin (asks first, black ink
+only). Type how far the print must move to the left (negative: to the
+right) and the tool says which value to set on the panel; read the printer
+again afterwards. Native prints (`xhgprint`, CUPS) follow the board's PRT
+ORIGIN like MainTop's: the sender moves every pass by the difference with
+410 (57.9 mm), the origin the converter assumes.
 
 ```bash
 native/xhgcal
@@ -178,7 +187,7 @@ desktop/install-xhgcal.sh
 ```
 
 The second command adds it to the application menu. The printer is opened
-only while reading, so MainTop, the vendor tool and CUPS can use it the rest
+only while reading or printing, so MainTop, the vendor tool and CUPS can use it the rest
 of the time. On 2026-12-07 every value it showed matched the vendor tool's
 screen and its parameter export. The vendor tool keeps some settings behind
 a password (ADVANCED...); `xhgcal` does not try to get round it.
