@@ -134,6 +134,24 @@ pass is off by one pixel; that rounding is not understood yet.
   often got K only, and C and M pixels often one row. So the driver decides
   how many drops a pixel gets, from a setting that is not known yet.
 
+[`native/xhgprint convert`](../native) makes print data with these rules
+([`xhg/convert.py`](../native/xhg/convert.py)). For the job above it gives
+the same number of drops on the same pixels as MainTop's job, apart from the
+last pass. Other details it copies from MainTop's jobs:
+
+- Passes that would print nothing are left out. One pass without data and
+  with a longer feed (a multiple of 107) takes their place; MainTop starts
+  every job with such a pass when the picture does not start at the top.
+  The u32 at offset 36 grows with the feed: 1916 per 107 lines.
+- u16 at 48 is where the ink of the pass ends (rounded to 1/180 inch),
+  u16 at 50 where the next pass starts.
+- Byte 58 is 1 in passes with data that go in direction 0, otherwise 0.
+- Pass data is padded with zeros to a multiple of 64 bytes.
+- The start and end commands hold the page size in mm (u32 height at offset
+  4, u32 width + 1 at offset 8). The `0x35` query holds the width in 720 dpi
+  columns (rounded up to a multiple of 32), the height in lines and the
+  resolution.
+
 ## Still unknown
 
 - The meaning of most job parameters (sub-command `0x35`) and pass fields

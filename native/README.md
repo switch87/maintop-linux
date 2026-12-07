@@ -4,13 +4,15 @@
 > 2026-12-07 printed a recorded alignment pattern on a real printer (one
 > test, one printer). Keep using MainTop in Wine for real work.
 
-`xhgprint` talks to the board directly through libusb, without Wine. This
-first step does not make print data itself: it sends jobs that were recorded
-with `ezusbwine` (see [Reading a capture](../docs/troubleshooting.md#reading-a-capture)),
-building every packet itself (sequence numbers, checksums, flow control). The
-goal is to find out whether the protocol is understood well enough; making
-print data from an image is the next step (see
-[Protocol notes](../docs/protocol.md#still-unknown)).
+`xhgprint` talks to the board directly through libusb, without Wine. It
+sends job files, building every packet itself (sequence numbers, checksums,
+flow control). A job file comes from one of two places:
+
+- a job recorded with `ezusbwine` (see
+  [Reading a capture](../docs/troubleshooting.md#reading-a-capture));
+- `xhgprint convert`, which makes the print data itself from a spool file
+  that MainTop wrote with **Print to File**. MainTop is then only used as the
+  RIP. This is new and has not been printed yet.
 
 It needs only Python 3 and libusb-1.0 (Wine already depends on it). It never
 touches the Wine prefix, MainTop or `ezusbwine`.
@@ -52,7 +54,22 @@ native/xhgprint mrl SPOOL.mrl
 
 `mrl` reads a MainTop spool file (the rasterised job, see
 [Protocol notes](../docs/protocol.md#maintops-spool-format-mrl)): size,
-resolution, colours. Turning such a file into print data is the next step.
+resolution, colours.
+
+```bash
+native/xhgprint convert job.prn -o job.xhg
+```
+
+`convert` turns a spool file into a job file, following
+[From pixels to drops](../docs/protocol.md#from-pixels-to-drops). To get the
+spool file, print from MainTop DTP with **Print to File** (Print →
+Properties: v360x720, Auto-set Paper). Only 360×720 dpi with 4 colours is
+supported, because that is the only case traced on a real print. For that
+print, the converted job places the same number of drops on the same pixels
+as MainTop's own job, apart from a few pixels that MainTop moved by one
+column. Lines that lie under two passes are shared with a pattern of its
+own. `--black-only` prints black pixels with K ink only; by default they
+also get Y and some C and M, as MainTop did.
 
 `status` only asks the board the questions the calibration tool asks when it
 connects. Right after a job, or just after switching on, the board refuses

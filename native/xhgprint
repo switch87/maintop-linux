@@ -9,6 +9,8 @@
                                      save job N of a capture as a job file
   xhgprint info JOB.xhg              show what is in a job file
   xhgprint mrl SPOOL.mrl             show what is in a MainTop spool file (MRL)
+  xhgprint convert SPOOL.mrl -o JOB.xhg
+                                     turn a spool file into a job file (360 x 720 dpi only)
   xhgprint verify CAPTURE.bin        offline self-test: rebuild every job of the capture
                                      and compare it byte for byte with what the vendor
                                      software sent
@@ -109,6 +111,18 @@ def cmd_mrl(a):
         print(f"plane {c}: {ink} bytes with ink")
 
 
+def cmd_convert(a):
+    from xhg.convert import ConvertError, convert
+    from xhg.mrl import MrlError, MrlFile
+    try:
+        job = convert(MrlFile.load(a.mrl), rich_black=not a.black_only,
+                      source=f"converted from {os.path.basename(a.mrl)}")
+    except (ConvertError, MrlError) as e:
+        sys.exit(f"xhgprint: {e}")
+    job.save(a.output)
+    print(f"{a.output}: {describe(job)}")
+
+
 def cmd_verify(a):
     n = bad = 0
     for i, cj in enumerate(jobs(a.capture, keep_events=True)):
@@ -198,6 +212,12 @@ def main():
     p = sub.add_parser("mrl")
     p.add_argument("mrl")
     p.set_defaults(fn=cmd_mrl)
+    p = sub.add_parser("convert")
+    p.add_argument("mrl")
+    p.add_argument("-o", "--output", required=True)
+    p.add_argument("--black-only", action="store_true",
+                   help="print K pixels with black ink only (MainTop added Y, M and C under K)")
+    p.set_defaults(fn=cmd_convert)
     p = sub.add_parser("verify")
     p.add_argument("capture")
     p.set_defaults(fn=cmd_verify)

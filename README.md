@@ -36,9 +36,10 @@ What works:
 
 Experimental:
 
-- The [native sender](native) talks to the board without Wine. It can only
-  resend jobs that were recorded from the vendor software; its first test
-  print, a calibration pattern, came out right.
+- The [native sender](native) talks to the board without Wine. It resends
+  jobs that were recorded from the vendor software (its first test print, a
+  calibration pattern, came out right), and can turn a MainTop spool file
+  into print data itself (360×720 dpi only, not printed yet).
 - The [Raspberry Pi print server](docs/print-server.md) has not been tested
   on a printer yet.
 
@@ -54,7 +55,7 @@ it works (see [Reporting problems](#reporting-problems)).
 | [`udev/`](udev) | udev rule that gives your user access to the printer |
 | [`printserver/`](printserver) | Optional: share the printer from a Raspberry Pi over the network (USB/IP) |
 | [`tools/ezcap.py`](tools/ezcap.py) | Reads the USB captures the driver writes |
-| [`native/`](native) | Experimental: a native Linux sender without Wine (replays recorded jobs) |
+| [`native/`](native) | Experimental: a native Linux sender without Wine (recorded jobs, MainTop spool files) |
 | [`docs/`](docs) | Tutorial and background |
 
 **Not included:** MainTop, the printer curves, the calibration tool or any
