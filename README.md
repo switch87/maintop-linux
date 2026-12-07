@@ -39,8 +39,8 @@ Experimental:
 - The [native sender](native) talks to the board without Wine. It resends
   jobs that were recorded from the vendor software (its first test print, a
   calibration pattern, came out right), and can turn a MainTop spool file
-  into print data itself (360×720 and 360×1080 dpi, photos included; two
-  small test prints at 720 dpi looked the same as MainTop's).
+  into print data itself (360×720 and 360×1080 dpi, photos included; three
+  small test prints looked the same as MainTop's).
 - The [Raspberry Pi print server](docs/print-server.md) has not been tested
   on a printer yet.
 

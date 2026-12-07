@@ -1,10 +1,11 @@
 # Native Linux sender (experimental)
 
 > **Status:** rebuilds every recorded job byte for byte offline. On
-> 2026-12-07 it printed a recorded alignment pattern, and two small jobs
-> converted from MainTop spool files (a test design and a photo), which
-> looked the same as MainTop's own prints of them (three tests, one
-> printer, 360×720 dpi). Keep using MainTop in Wine for real work.
+> 2026-12-07 it printed a recorded alignment pattern, and three small jobs
+> converted from MainTop spool files (a test design and a photo at
+> 360×720 dpi, the photo at 360×1080 dpi), which looked the same as
+> MainTop's own prints of them (four tests, one printer). Keep using
+> MainTop in Wine for real work.
 
 `xhgprint` talks to the board directly through libusb, without Wine. It
 sends job files, building every packet itself (sequence numbers, checksums,
@@ -14,8 +15,9 @@ flow control). A job file comes from one of two places:
   [Reading a capture](../docs/troubleshooting.md#reading-a-capture));
 - `xhgprint convert`, which makes the print data itself from a spool file
   that MainTop wrote with **Print to File**. MainTop is then only used as the
-  RIP. Printed twice (a test design of 88 × 7 mm and a photo of
-  40 × 46 mm), and checked offline against MainTop's own jobs for both.
+  RIP. Printed three times (a test design of 88 × 7 mm, a photo of
+  40 × 46 mm at 720 and at 1080 dpi), and checked offline against MainTop's
+  own jobs for all three.
 
 It needs only Python 3 and libusb-1.0 (Wine already depends on it). It never
 touches the Wine prefix, MainTop or `ezusbwine`.
@@ -71,8 +73,8 @@ Properties: v360x720 or v360x1080, Auto-set Paper). Only 360×720 and
 MainTop sends with Intensity at 2, because those are the cases traced on
 real prints. For the three traced prints (a test design and a photo at
 720 dpi, the photo at 1080 dpi), the converted job gives the same number of
-drops per colour and line as MainTop's own job. A converted 1080 dpi job
-has not been printed yet. Where MainTop makes a pseudo-random choice
+drops per colour and line as MainTop's own job, and printed, it looks the
+same. Where MainTop makes a pseudo-random choice
 (which pass prints a shared line, which place a single drop gets), the
 converter uses a pattern of its own. `--no-rich-black` leaves out the C, M
 and Y that MainTop adds under full black.

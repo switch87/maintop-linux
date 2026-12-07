@@ -159,8 +159,8 @@ passes by 2 records (one pixel); see **Start** below.
 it gives the same number of drops per colour and line as MainTop's job
 (for the photo at 720 dpi, also per pixel: all but 2 of 840,000 pixels and
 colours). It places its data exactly at the start position. Printed on
-2026-12-07, the converted test design and photo at 720 dpi looked the same
-as MainTop's prints. Other details it copies from MainTop's jobs:
+2026-12-07, all three converted jobs looked the same as MainTop's prints.
+Other details it copies from MainTop's jobs:
 
 - Passes that would print nothing are left out. One pass without data and
   with a longer feed (a multiple of 107) takes their place; MainTop starts
