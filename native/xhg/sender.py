@@ -92,6 +92,7 @@ class Sender:
         if r.op != P.OP_START or r.ok != 1:
             raise P.ProtocolError(f"start refused: {r}")
 
+        total = len(job.passes) if hasattr(job.passes, "__len__") else None
         for i, (command, data) in enumerate(job.passes):
             number, _ = P.pass_fields(command)
             deadline = self.clock() + PASS_TIMEOUT
@@ -112,7 +113,7 @@ class Sender:
                     raise TimeoutError(f"the printer did not accept pass {number}")
                 self.sleep(BUSY_DELAY)          # buffer full: send the pass again
             if progress:
-                progress(i + 1, len(job.passes))
+                progress(i + 1, total)
 
         self._command(job.end)
         r = self._reply()

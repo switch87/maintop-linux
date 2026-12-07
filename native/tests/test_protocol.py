@@ -156,6 +156,14 @@ def test_sender_flow():
     assert not board.queue
 
 
+def test_sender_takes_passes_as_they_are_made():
+    job = small_job()
+    job.passes = (p for p in job.passes)        # a stream: the number of passes is not known
+    seen = []
+    Sender(FakeBoard(), sleep=lambda s: None).run(job, progress=lambda i, n: seen.append((i, n)))
+    assert seen == [(1, None), (2, None)]
+
+
 class Answers:
     """Answers every command with the next canned reply."""
 
