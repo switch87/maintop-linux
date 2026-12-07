@@ -130,9 +130,31 @@ class LogBoard(ParamBoard):
 
 
 def test_read_log_joins_the_answers():
-    log = "Swath ready/4h55m4459\r\n正在打印作业.../4h55m\r\n".encode("gbk") * 3
+    log = "".join(f"Swath ready/4h55m{4459 + i}\r\n正在打印作业.../4h55m\r\n" for i in range(6)).encode("gbk")
     b = LogBoard(log)
     text = board.read_log(Sender(b, sleep=lambda s: None), answers=3)
     assert b.asked == [0x4b] * 3
     assert text.startswith("Swath ready/4h55m4459\n正在打印作业")
     assert "\r" not in text and "\0" not in text
+
+
+class RingLogBoard(ParamBoard):
+    """Answers 0x4b with the next 80 bytes of a short log that it reads round and round."""
+
+    def __init__(self, log):
+        super().__init__({})
+        self.log, self.pos = log, 0
+
+    def write(self, data):
+        self.asked.append(data[38])
+        chunk = bytes(self.log[(self.pos + i) % len(self.log)] for i in range(80))
+        self.pos = (self.pos + 80) % len(self.log)
+        self.queue.append(P.command(0x300, struct.pack("<4H", 0x4b, 1, 0, 0) + chunk))
+
+
+def test_read_log_stops_where_a_short_log_starts_again():
+    log = b"ResetMinutesCnt!/0h0m1\r\nTotalM2=1.0,M:3/0h0m1\r\nHeadNum:1,PrtMode,RegCfg:114/0h0m1\r\n"
+    b = RingLogBoard(log)
+    text = board.read_log(Sender(b, sleep=lambda s: None))
+    assert text == log.decode().replace("\r\n", "\n")
+    assert len(b.asked) < 10

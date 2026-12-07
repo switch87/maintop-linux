@@ -105,8 +105,15 @@ LOG_ANSWERS = 600       # the board's log is a ring buffer of 48,000 bytes, 80 p
 
 
 def read_log(sender, answers=LOG_ANSWERS, timeout=120):
-    """The board's log as text (the vendor tool's GET INFO); GBK, with CRLF line ends on the board."""
-    raw = b"".join(sender.query(P.query_payload(0x4b), timeout=timeout).payload[8:88] for _ in range(answers))
+    """The board's log as text (the vendor tool's GET INFO); GBK, with CRLF line ends on the board.
+    A log shorter than the buffer is read round and round: reading stops where it starts again."""
+    raw = b""
+    for _ in range(answers):
+        raw += sender.query(P.query_payload(0x4b), timeout=timeout).payload[8:88]
+        again = raw.find(raw[:80], 1)
+        if again > 0:
+            raw = raw[:again]
+            break
     return raw.replace(b"\0", b"").decode("gbk", errors="replace").replace("\r\n", "\n")
 
 

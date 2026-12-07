@@ -17,7 +17,7 @@ on 2026-12-07.
 | ADVANCED... | `0x31`, then it asks for a password; not opened |
 | MORE... | `0x43` |
 | MORE... → EXPORT | `0x32`, `0x43`; the rest comes from what it read on connecting |
-| MORE... → GET INFO... | `0x4c` once, then `0x4b` many times: the board's log as text lines (CRLF), 80 bytes per answer from offset 8. It stopped with "get data failed" on this board. |
+| MORE... → GET INFO... | `0x4b` 600 times, then `0x4c` (no answer; the tool then says "get data failed"). Each answer to `0x4b` holds the next 80 bytes of the board's log from offset 8: text lines in GBK with CRLF, each ending in the time since power-on (`/4h55m4459`). The log is a ring buffer of 48,000 bytes; a shorter log (just after power-on) is read round and round. |
 | Earlier sessions also | `0x45`, `0x35` (job setup) and a write `0x46` when it starts a pattern |
 
 ## Answer to `0x30`

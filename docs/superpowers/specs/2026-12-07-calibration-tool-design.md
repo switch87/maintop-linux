@@ -111,6 +111,16 @@ its path from an environment variable, like `XHG_CAPTURE`; captures stay out
 of the repository. Unit tests use small byte strings built from the decoded
 layout. The window is tested with `QT_QPA_PLATFORM=offscreen`.
 
+### What the printer's panel does
+
+Found while building part 3: the printer's panel prints the nozzle check,
+cleans the head and holds the ink station and machine settings (the
+vendor's "C7 control panel menu instructions", chapters 4 and 5), so
+`xhgcal` points there instead of rebuilding them. Calibrations
+(bidirectional, step, vertical, colour order, waveform, column alignment)
+are done with the PC tool (chapter 3) and stay in part 4. Part 3 became:
+firmware, panel notes, backups (save and compare) and the board's log.
+
 ### Order
 
 1. **Base:** the window, and reading and showing every parameter (no ink, no

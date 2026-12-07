@@ -162,12 +162,22 @@ those questions for a short while; `status` then waits up to two minutes.
 ## Calibration tool (xhgcal)
 
 `xhgcal` is a window for what the vendor's head calibration tool does with
-the board. Parts 1 and 2 of 5 ([design](../docs/superpowers/specs/2026-12-07-calibration-tool-design.md)):
-it reads the board's parameters and shows them under the vendor tool's
-labels (PRT ORIGIN, PRINT OFFSET, feather, PULSES and the COEFFICIENT per
-media and pass number, BI-DIR, ink order), and every answer raw on the Info
-tab. It changes no parameter. Where each value is:
+the board ([design](../docs/superpowers/specs/2026-12-07-calibration-tool-design.md)).
+So far it reads the board's parameters and shows them under the vendor
+tool's labels (PRT ORIGIN, PRINT OFFSET, feather, PULSES and the COEFFICIENT
+per media and pass number, BI-DIR, ink order), with the firmware and every
+answer raw on the Info tab. It changes no parameter. Where each value is:
 [Board parameters](../docs/board-parameters.md). It needs PySide6.
+
+- **Save backup** writes every answer of the board, raw and decoded, to
+  `~/.local/share/maintop-linux/board/backup-<date>-<time>.json`.
+  **Compare with backup...** shows what changed since a backup, for
+  example after a calibration on the panel or in the vendor tool.
+- **Save board log...** saves the board's log (the vendor tool's GET INFO,
+  what the manufacturer asks for when something goes wrong) as
+  `log-<date>-<time>.txt` in the same folder.
+- Nozzle check, cleaning, the ink station and the machine settings are on
+  the printer's own panel; those tabs say where.
 
 **Origin.** On the Print setup tab, *Print origin test...* prints an L of
 100 × 50 mm whose corner is the page origin, the top left corner of every
