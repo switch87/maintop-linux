@@ -3,14 +3,16 @@
 # Copyright (C) 2026 Gert Pellin
 """xhgcal: the calibration tool of maintop-linux, without Wine - EXPERIMENTAL.
 
-Part 1 reads and shows the board's parameters; it prints nothing and changes nothing. The
-printer is opened only while reading, so MainTop, the calibration tool and CUPS can use it
-the rest of the time (one program at a time).
+It reads and shows the board's parameters (it changes none of them) and prints the origin
+test when asked. The printer is opened only while reading or printing, so MainTop, the
+calibration tool and CUPS can use it the rest of the time (one program at a time).
 """
 import os
+import subprocess
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 
 
 def read():
@@ -21,11 +23,21 @@ def read():
         return board.read_blocks(Sender(printer))
 
 
+def print_origin_test():
+    """Print native/pages/origin-test.svg with xhgprint go (360 x 1080 dpi, Intensity 4, black only)."""
+    done = subprocess.run([sys.executable, os.path.join(HERE, "xhgprint"), "go",
+                           os.path.join(HERE, "pages", "origin-test.svg"), "--dpi", "1080",
+                           "--intensity", "4", "--no-rich-black", "--yes"], capture_output=True, text=True)
+    if done.returncode:
+        lines = (done.stderr or done.stdout).strip().splitlines()
+        raise RuntimeError(lines[-1] if lines else f"xhgprint go failed ({done.returncode})")
+
+
 def main():
     from PySide6.QtWidgets import QApplication
     from xhg.gui.window import MainWindow
     app = QApplication(sys.argv)
-    window = MainWindow(read)
+    window = MainWindow(read, print_origin_test=print_origin_test)
     window.resize(900, 640)
     window.show()
     window.refresh()

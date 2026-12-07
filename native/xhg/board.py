@@ -98,3 +98,8 @@ def panel_origin(current_mm, left_mm):
     the left (negative: to the right). A higher value starts the print further left (C7 panel
     manual, chapter 2)."""
     return max(0, round(current_mm + left_mm))
+
+
+def origin_mm(blocks):
+    """PRT ORIGIN in mm from the board's answers, or None."""
+    return next(f for f in FIELDS if f.key == "prt_origin").value(blocks)

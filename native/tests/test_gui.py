@@ -39,7 +39,8 @@ def now(fn, done):
 
 
 def texts(widget):
-    return [w.text() for w in widget.findChildren(QtWidgets.QLineEdit)]
+    """The shown values (read-only fields; not the line edit inside a spin box)."""
+    return [w.text() for w in widget.findChildren(QtWidgets.QLineEdit) if w.isReadOnly()]
 
 
 def test_window_shows_fields_by_tab(monkeypatch):
@@ -81,3 +82,26 @@ def test_window_shows_decimals_once(monkeypatch):
     w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=(origin,))
     w.refresh()
     assert texts(w.tabs.widget(1))[0] == "57.9 mm"
+
+
+def test_origin_box_works_out_the_panel_value(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    printed, asked = [], []
+    w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS,
+                   print_origin_test=lambda: printed.append(1), confirm=lambda text: asked.append(text) or True)
+    assert "Read the printer first" in w.origin_advice.text()
+    w.refresh()
+    w.origin_left.setValue(10)
+    assert "57.9 mm" in w.origin_advice.text() and "68 mm" in w.origin_advice.text()
+    w.origin_print.click()
+    assert printed == [1] and len(asked) == 1
+    assert w.status.text() == "Origin test printed."
+
+
+def test_origin_test_is_not_printed_without_yes(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    printed = []
+    w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS,
+                   print_origin_test=lambda: printed.append(1), confirm=lambda text: False)
+    w.origin_print.click()
+    assert printed == []
