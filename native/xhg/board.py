@@ -91,3 +91,10 @@ def by_group(blocks, fields=None):
 def words(payload, start=8):
     """(offset, value) of every u16 after the answer's status words."""
     return [(o, struct.unpack_from("<H", payload, o)[0]) for o in range(start, len(payload) - 1, 2)]
+
+
+def panel_origin(current_mm, left_mm):
+    """The PRT. ORIGIN POS. to set on the printer's panel (whole mm) to move the print left_mm to
+    the left (negative: to the right). A higher value starts the print further left (C7 panel
+    manual, chapter 2)."""
+    return max(0, round(current_mm + left_mm))
