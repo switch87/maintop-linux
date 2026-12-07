@@ -121,3 +121,21 @@ def test_info_shows_the_firmware_and_tabs_point_to_the_panel(monkeypatch):
 
 def test_every_panel_note_has_a_dutch_text():
     assert all(text in i18n.NL for text in board.PANEL.values())
+
+
+def test_backup_buttons(monkeypatch, tmp_path):
+    monkeypatch.setenv("LANGUAGE", "en")
+    shown = []
+    w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS, backup_folder=tmp_path,
+                   choose_file=lambda: str(next(tmp_path.glob("backup-*.json"))),
+                   show_text=lambda title, text: shown.append(text))
+    w.save_backup.click()
+    assert w.status.text() == "Read the printer first."
+    w.refresh()
+    w.save_backup.click()
+    assert len(list(tmp_path.glob("backup-*.json"))) == 1 and "backup-" in w.status.text()
+    w.compare_backup.click()
+    assert shown == ["No differences."]
+    w.blocks = {0x31: PAYLOAD[:16] + bytes([0x9b, 0x01])}      # PRT ORIGIN 411 instead of 410
+    w.compare_backup.click()
+    assert "410 -> 411" in shown[-1] or "PRT ORIGIN" in shown[-1]

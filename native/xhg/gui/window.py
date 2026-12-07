@@ -4,11 +4,11 @@
 import threading
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMessageBox, QPushButton, QScrollArea, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
-from .. import board
+from .. import board, boardbackup
 from .i18n import tr
 
 
@@ -33,21 +33,31 @@ def run_in_thread(fn, done):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, read, run=run_in_thread, fields=None, print_origin_test=None, confirm=None):
+    def __init__(self, read, run=run_in_thread, fields=None, print_origin_test=None, confirm=None,
+                 backup_folder=None, choose_file=None, show_text=None):
         super().__init__()
         self.read, self.run = read, run
         self.fields = board.FIELDS if fields is None else fields
         self.print_origin_test = print_origin_test
         self.confirm = confirm or self._ask
+        self.backup_folder = backup_folder or boardbackup.folder()
+        self.choose_file = choose_file or self._choose_backup
+        self.show_text = show_text or (lambda title, text: QMessageBox.information(self, title, text))
         self.blocks = {}
         self.setWindowTitle(tr("XP600 calibration (maintop-linux)"))
         self.button = QPushButton(tr("Read from printer"))
         self.button.clicked.connect(self.refresh)
         self.status = QLabel(tr("Not read yet."))
+        self.save_backup = QPushButton(tr("Save backup"))
+        self.save_backup.clicked.connect(self._save_backup)
+        self.compare_backup = QPushButton(tr("Compare with backup..."))
+        self.compare_backup.clicked.connect(self._compare_backup)
         self.tabs = QTabWidget()
         top = QHBoxLayout()
         top.addWidget(self.button)
         top.addWidget(self.status, 1)
+        top.addWidget(self.save_backup)
+        top.addWidget(self.compare_backup)
         body = QWidget()
         layout = QVBoxLayout(body)
         layout.addLayout(top)
@@ -103,6 +113,30 @@ class MainWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setWidget(page)
         return scroll
+
+    # -- backups ------------------------------------------------------------
+    def _save_backup(self):
+        if not self.blocks:
+            self.status.setText(tr("Read the printer first."))
+            return
+        path = boardbackup.save(self.blocks, self.backup_folder)
+        self.status.setText(tr("Backup saved: {}").format(path))
+
+    def _choose_backup(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Compare with backup..."), str(self.backup_folder),
+                                              "JSON (*.json)")
+        return path or None
+
+    def _compare_backup(self):
+        if not self.blocks:
+            self.status.setText(tr("Read the printer first."))
+            return
+        path = self.choose_file()
+        if not path:
+            return
+        found = boardbackup.differences(boardbackup.load(path), self.blocks, self.fields)
+        text = "\n".join(f"{label} {old} -> {new}" for label, old, new in found) or tr("No differences.")
+        self.show_text(tr("Compare with backup..."), text)
 
     # -- origin -------------------------------------------------------------
     def _origin_box(self):

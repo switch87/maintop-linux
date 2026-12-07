@@ -34,6 +34,10 @@ NL = {
     "Printing the origin test...": "Bezig met de nulpunttest...",
     "Origin test printed.": "Nulpunttest geprint.",
     "Firmware: {}": "Firmware: {}",
+    "Save backup": "Back-up maken",
+    "Compare with backup...": "Vergelijken met back-up...",
+    "Backup saved: {}": "Back-up bewaard: {}",
+    "No differences.": "Geen verschillen.",
     "Nozzle check and cleaning are on the printer's panel: OPERATION, then PRINT NOZZLE or CLEANING "
     "(automatic, or pump, wipe and nozzle clean by hand).":
         "De spuitmondtest en het reinigen zitten op het paneel van de printer: OPERATION, dan PRINT NOZZLE "
