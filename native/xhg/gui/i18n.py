@@ -25,14 +25,10 @@ NL = {
     "Origin": "Nulpunt",
     "Origin test": "Nulpunttest",
     "Print origin test...": "Nulpunttest printen...",
-    "Move the print to the left by (negative = right):": "Print naar links schuiven met (negatief = rechts):",
-    "Read the printer first.": "Lees eerst de printer uit.",
-    "PRT ORIGIN is now {current:.1f} mm. Set PRT. ORIGIN POS. on the printer's panel to {new} mm: "
-    "in standby press the left or right key until it shows that value, then the confirm key. "
-    "Then read the printer again.":
-        "PRT ORIGIN staat nu op {current:.1f} mm. Zet PRT. ORIGIN POS. op het paneel van de printer op "
-        "{new} mm: druk in rust op de linker- of rechtertoets tot die waarde verschijnt, en dan op de "
-        "bevestigtoets. Lees daarna de printer opnieuw uit.",
+    "The origin test is an L of 100 x 50 mm whose corner is the page origin: the top left corner "
+    "of every page you print. Measure it on the paper to see where your prints land.":
+        "De nulpunttest is een L van 100 x 50 mm met de hoek op het nulpunt van de pagina: de hoek "
+        "linksboven van elke pagina die je print. Meet hem op het papier om te zien waar je prints komen.",
     "This prints the origin test: 120 x 70 mm, a little black ink. Is the paper ready?":
         "Dit print de nulpunttest: 120 x 70 mm, een beetje zwarte inkt. Ligt het papier klaar?",
     "Printing the origin test...": "Bezig met de nulpunttest...",

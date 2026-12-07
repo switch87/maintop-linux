@@ -62,12 +62,13 @@ printer's origin, and that is not the edge of the paper:
   about 30 mm behind the line on the bed used to line up the edge of the
   paper: with the paper's edge on that line, the page starts about 30 mm
   below the edge (measured 2026-12-07).
-- **Across the paper**, the left edge of the page is the PRT ORIGIN set on
-  the printer's own panel (in standby, the left and right keys, then the
-  confirm key), wherever the paper lies. On our printer it was 58 mm, about
-  95 mm from the side of the bed where the line below starts (measured
-  2026-12-07). Native prints follow a new PRT ORIGIN, as MainTop's do; the
-  origin test in `xhgcal` (Print setup tab) works out the value to set.
+- **Across the paper**, the left edge of the page is a fixed position of the
+  carriage (the board's PRT ORIGIN), wherever the paper lies. On our
+  printer that is about 68 mm from the outer edge of the paper path, and
+  about 95 mm from the side of the bed where the line below starts
+  (measured 2026-12-07). The origin on the printer's panel does not move it.
+  The origin test in `xhgcal` (Print setup tab) prints an L whose corner is
+  the page origin, so you can see where prints land.
 
 To see both on your own printer, print a line of 100 × 0.5 mm from the
 origin without paper; the ink lands on the bed, so wipe it off afterwards

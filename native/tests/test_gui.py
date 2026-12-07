@@ -84,15 +84,14 @@ def test_window_shows_decimals_once(monkeypatch):
     assert texts(w.tabs.widget(1))[0] == "57.9 mm"
 
 
-def test_origin_box_works_out_the_panel_value(monkeypatch):
+def test_origin_box_prints_the_test(monkeypatch):
     monkeypatch.setenv("LANGUAGE", "en")
     printed, asked = [], []
     w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS,
                    print_origin_test=lambda: printed.append(1), confirm=lambda text: asked.append(text) or True)
-    assert "Read the printer first" in w.origin_advice.text()
     w.refresh()
-    w.origin_left.setValue(10)
-    assert "57.9 mm" in w.origin_advice.text() and "68 mm" in w.origin_advice.text()
+    assert not hasattr(w, "origin_left")             # the panel's origin moves nothing (2026-12-07)
+    assert "corner" in w.origin_help.text()
     w.origin_print.click()
     assert printed == [1] and len(asked) == 1
     assert w.status.text() == "Origin test printed."

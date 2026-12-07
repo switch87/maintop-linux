@@ -4,7 +4,7 @@
 import threading
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import (QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMessageBox, QPushButton, QScrollArea, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
@@ -40,7 +40,6 @@ class MainWindow(QMainWindow):
         self.print_origin_test = print_origin_test
         self.confirm = confirm or self._ask
         self.blocks = {}
-        self._left_mm = 0.0
         self.setWindowTitle(tr("XP600 calibration (maintop-linux)"))
         self.button = QPushButton(tr("Read from printer"))
         self.button.clicked.connect(self.refresh)
@@ -104,35 +103,17 @@ class MainWindow(QMainWindow):
     # -- origin -------------------------------------------------------------
     def _origin_box(self):
         box = QGroupBox(tr("Origin"))
-        form = QFormLayout(box)
+        layout = QVBoxLayout(box)
+        self.origin_help = QLabel(tr(
+            "The origin test is an L of 100 x 50 mm whose corner is the page origin: the top left corner "
+            "of every page you print. Measure it on the paper to see where your prints land."))
+        self.origin_help.setWordWrap(True)
         self.origin_print = QPushButton(tr("Print origin test..."))
         self.origin_print.setEnabled(self.print_origin_test is not None)
         self.origin_print.clicked.connect(self._print_origin)
-        self.origin_left = QDoubleSpinBox()
-        self.origin_left.setRange(-500, 500)
-        self.origin_left.setDecimals(1)
-        self.origin_left.setSingleStep(0.5)
-        self.origin_left.setSuffix(" mm")
-        self.origin_left.setValue(self._left_mm)
-        self.origin_left.valueChanged.connect(self._origin_changed)
-        self.origin_advice = QLabel()
-        self.origin_advice.setWordWrap(True)
-        form.addRow(self.origin_print)
-        form.addRow(tr("Move the print to the left by (negative = right):"), self.origin_left)
-        form.addRow(self.origin_advice)
-        self._origin_changed(self._left_mm)
+        layout.addWidget(self.origin_help)
+        layout.addWidget(self.origin_print)
         return box
-
-    def _origin_changed(self, value):
-        self._left_mm = value
-        current = board.origin_mm(self.blocks)
-        if current is None:
-            self.origin_advice.setText(tr("Read the printer first."))
-            return
-        self.origin_advice.setText(tr(
-            "PRT ORIGIN is now {current:.1f} mm. Set PRT. ORIGIN POS. on the printer's panel to {new} mm: "
-            "in standby press the left or right key until it shows that value, then the confirm key. "
-            "Then read the printer again.").format(current=current, new=board.panel_origin(current, value)))
 
     def _ask(self, text):
         return QMessageBox.question(self, tr("Origin test"), text) == QMessageBox.StandardButton.Yes

@@ -51,7 +51,8 @@ def _coefficients():
 
 
 # Where each value is: docs/board-parameters.md. PRT ORIGIN (1/180 inch on the board) is shown in
-# mm, as the printer's panel shows it; confirmed on the panel on 2026-12-07.
+# mm. It is the vendor tool's PRT ORIGIN (behind its password); the origin on the printer's panel
+# showed about the same, but changing it there changed neither this value nor the prints (2026-12-07).
 FIELDS = (
     Field("prt_origin", "PRT ORIGIN:", "Print setup", 0x31, 16, unit="mm", scale=25.4 / 180),
     Field("print_offset", "PRINT OFFSET:", "Print setup", 0x30, 80, unit="mm"),
@@ -91,15 +92,3 @@ def by_group(blocks, fields=None):
 def words(payload, start=8):
     """(offset, value) of every u16 after the answer's status words."""
     return [(o, struct.unpack_from("<H", payload, o)[0]) for o in range(start, len(payload) - 1, 2)]
-
-
-def panel_origin(current_mm, left_mm):
-    """The PRT. ORIGIN POS. to set on the printer's panel (whole mm) to move the print left_mm to
-    the left (negative: to the right). A higher value starts the print further left (C7 panel
-    manual, chapter 2)."""
-    return max(0, round(current_mm + left_mm))
-
-
-def origin_mm(blocks):
-    """PRT ORIGIN in mm from the board's answers, or None."""
-    return next(f for f in FIELDS if f.key == "prt_origin").value(blocks)

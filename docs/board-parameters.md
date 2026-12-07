@@ -51,7 +51,7 @@ first six coefficients.
 | 10 | u16 | 80 | unknown | – |
 | 12 | u16 | 18 | (not shown) | `[PRINT] Config2` |
 | 14 | u16 | 1491 | unknown; the board's log writes swath positions as `Pos(+1491)` | – |
-| 16 | u16 | 410 | PRT ORIGIN in 1/180 inch (57.9 mm; the printer's panel showed about 58 mm on 2026-12-07). MainTop's print data puts pixel 0 at 417.5 = 410 + the black row's offset | – |
+| 16 | u16 | 410 | PRT ORIGIN in 1/180 inch (57.9 mm): MainTop's print data puts pixel 0 at 417.5 = 410 + the black row's offset. The vendor tool shows it under ADVANCED... (password); see [the panel](#the-origin-and-the-printers-panel) | – |
 | 20, 21, 22 | u8 | 21 22 24 | BI-DIR at SPEED HIGH, MID, LOW (status line `BD:21-22-24`) | `[BIDIR1] High`, `Mid`, `Low` |
 | 23–31 | 3 × 3 u8 | 20 22 24 | three more sets, unknown | – |
 | 34–39 | u8 | 5 4 3 2 1 0 | ink order K1 Y1 M2 M1 C2 C1 (status line `KYMMCC`) | `[INKORDER]` |
@@ -80,12 +80,15 @@ SKIP BLANK ON, PRINT OFFSET 50 mm; FEED BEFOR PRINT 0 mm, FEED AFTER PRINT
 0 mm. PRT DIR, PRT SPD, COLOR and the two SKIP BLANK settings are probably
 bits of `Config1` or `Config2`.
 
-## Setting the origin
+## The origin and the printer's panel
 
-PRT ORIGIN is set on the printer's own control panel, without the vendor
-tool's password (the vendor's "C7 control panel menu instructions",
-chapter 2): in standby (IDLE) the left and right keys move the carriage and
-show `PRT. ORIGIN POS.` with `CURR.POS.` in mm; the confirm key saves the
-position, cancel keeps the old one. According to the manual a higher value
-moves the start of the print to the left. The board reports the value in
-the answer to `0x31` (offset 16) and to `0x35` (offset 22).
+The printer's panel shows a print origin too (the vendor's "C7 control
+panel menu instructions", chapter 2: in standby the left and right keys
+move the carriage and show `PRT. ORIGIN POS.` / `CURR.POS.` in mm, the
+confirm key saves it). It showed about 58 mm, close to PRT ORIGIN (57.9 mm).
+But on 2026-12-07, after setting it to 68 mm and confirming, the answers to
+`0x30`, `0x31`, `0x32`, `0x43`, `0x45` and `0x35` were byte for byte the
+same, and a native origin test printed at exactly the same place as before
+(about 68 mm from the outer edge of the paper path). So the panel setting
+does not move prints sent over USB. PRT ORIGIN here is very likely the
+vendor tool's own setting, which is behind its password.

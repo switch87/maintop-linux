@@ -101,8 +101,3 @@ def test_each_mapped_field_decodes_as_the_vendor_tool_shows_it():
         assert fields[key].sub == sub and fields[key].offset == offset, key
         assert fields[key].value({sub: bytes(payload)}) == shown, key
 
-
-def test_panel_origin_moves_left_with_a_higher_value():
-    assert board.panel_origin(57.9, 10) == 68           # 10 mm to the left
-    assert board.panel_origin(57.9, -7.4) == 50          # 7.4 mm to the right
-    assert board.panel_origin(5, -10) == 0               # not below 0

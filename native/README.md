@@ -169,14 +169,14 @@ media and pass number, BI-DIR, ink order), and every answer raw on the Info
 tab. It changes no parameter. Where each value is:
 [Board parameters](../docs/board-parameters.md). It needs PySide6.
 
-**Origin.** PRT ORIGIN, where the left edge of every page is, is set on the
-printer's own panel. On the Print setup tab, *Print origin test...* prints
-an L of 100 × 50 mm whose corner is the page origin (asks first, black ink
-only). Type how far the print must move to the left (negative: to the
-right) and the tool says which value to set on the panel; read the printer
-again afterwards. Native prints (`xhgprint`, CUPS) follow the board's PRT
-ORIGIN like MainTop's: the sender moves every pass by the difference with
-410 (57.9 mm), the origin the converter assumes.
+**Origin.** On the Print setup tab, *Print origin test...* prints an L of
+100 × 50 mm whose corner is the page origin, the top left corner of every
+page (asks first, black ink only), so you can see where prints land. The
+origin on the printer's panel does not move prints sent over USB (tested on
+2026-12-07). Native prints (`xhgprint`, CUPS) follow the PRT ORIGIN the
+board reports, like MainTop's: the sender moves every pass by the
+difference with 410 (57.9 mm), the origin the converter assumes. That value
+is the vendor tool's PRT ORIGIN, behind its password.
 
 ```bash
 native/xhgcal
