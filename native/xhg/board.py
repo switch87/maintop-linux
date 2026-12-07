@@ -101,6 +101,15 @@ def read_blocks(sender, reads=READS, wait_busy=None, timeout=120):
             for sub, args in reads}
 
 
+LOG_ANSWERS = 600       # the board's log is a ring buffer of 48,000 bytes, 80 per answer to 0x4b
+
+
+def read_log(sender, answers=LOG_ANSWERS, timeout=120):
+    """The board's log as text (the vendor tool's GET INFO); GBK, with CRLF line ends on the board."""
+    raw = b"".join(sender.query(P.query_payload(0x4b), timeout=timeout).payload[8:88] for _ in range(answers))
+    return raw.replace(b"\0", b"").decode("gbk", errors="replace").replace("\r\n", "\n")
+
+
 def by_group(blocks, fields=None):
     """{group: [(field, value or None)]} for every group, in GROUPS order."""
     out = {g: [] for g in GROUPS}

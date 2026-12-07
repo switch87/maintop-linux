@@ -23,6 +23,14 @@ def read():
         return board.read_blocks(Sender(printer))
 
 
+def read_log():
+    from xhg import board
+    from xhg.sender import Sender
+    from xhg.usb import Printer
+    with Printer() as printer:
+        return board.read_log(Sender(printer))
+
+
 def print_origin_test():
     """Print native/pages/origin-test.svg with xhgprint go (360 x 1080 dpi, Intensity 4, black only)."""
     done = subprocess.run([sys.executable, os.path.join(HERE, "xhgprint"), "go",
@@ -37,7 +45,7 @@ def main():
     from PySide6.QtWidgets import QApplication
     from xhg.gui.window import MainWindow
     app = QApplication(sys.argv)
-    window = MainWindow(read, print_origin_test=print_origin_test)
+    window = MainWindow(read, print_origin_test=print_origin_test, read_log=read_log)
     window.resize(900, 640)
     window.show()
     window.refresh()

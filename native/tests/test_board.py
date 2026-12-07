@@ -113,3 +113,26 @@ def test_firmware_from_the_answer_to_0x31():
 def test_the_panel_does_maintenance_station_and_machine():
     assert set(board.PANEL) == {"Maintenance", "Station", "Machine"}
     assert all("panel" in text for text in board.PANEL.values())
+
+
+class LogBoard(ParamBoard):
+    """Answers 0x4b with the next 80 bytes of a log."""
+
+    def __init__(self, text):
+        super().__init__({})
+        self.text = text
+
+    def write(self, data):
+        sub = data[38]
+        self.asked.append(sub)
+        chunk, self.text = self.text[:80].ljust(80, b"\0"), self.text[80:]
+        self.queue.append(P.command(0x300, struct.pack("<4H", sub, 1, 0, 0) + chunk))
+
+
+def test_read_log_joins_the_answers():
+    log = "Swath ready/4h55m4459\r\n正在打印作业.../4h55m\r\n".encode("gbk") * 3
+    b = LogBoard(log)
+    text = board.read_log(Sender(b, sleep=lambda s: None), answers=3)
+    assert b.asked == [0x4b] * 3
+    assert text.startswith("Swath ready/4h55m4459\n正在打印作业")
+    assert "\r" not in text and "\0" not in text

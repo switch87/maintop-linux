@@ -139,3 +139,15 @@ def test_backup_buttons(monkeypatch, tmp_path):
     w.blocks = {0x31: PAYLOAD[:16] + bytes([0x9b, 0x01])}      # PRT ORIGIN 411 instead of 410
     w.compare_backup.click()
     assert "410 -> 411" in shown[-1] or "PRT ORIGIN" in shown[-1]
+
+
+def test_save_board_log(monkeypatch, tmp_path):
+    monkeypatch.setenv("LANGUAGE", "en")
+    w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS, backup_folder=tmp_path,
+                   read_log=lambda: "Swath ready\n")
+    w.save_log.click()
+    logs = list(tmp_path.glob("log-*.txt"))
+    assert len(logs) == 1 and logs[0].read_text() == "Swath ready\n"
+    assert "log-" in w.status.text()
+    w2 = MainWindow(lambda: {}, run=now, fields=FIELDS)
+    assert not w2.save_log.isEnabled()

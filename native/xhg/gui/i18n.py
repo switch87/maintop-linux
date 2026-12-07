@@ -38,6 +38,9 @@ NL = {
     "Compare with backup...": "Vergelijken met back-up...",
     "Backup saved: {}": "Back-up bewaard: {}",
     "No differences.": "Geen verschillen.",
+    "Save board log...": "Logboek bewaren...",
+    "Reading the board's log...": "Bezig met het logboek uit te lezen...",
+    "Board log saved: {}": "Logboek bewaard: {}",
     "Nozzle check and cleaning are on the printer's panel: OPERATION, then PRINT NOZZLE or CLEANING "
     "(automatic, or pump, wipe and nozzle clean by hand).":
         "De spuitmondtest en het reinigen zitten op het paneel van de printer: OPERATION, dan PRINT NOZZLE "
