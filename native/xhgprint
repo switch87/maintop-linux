@@ -18,6 +18,8 @@
                                      turn a PDF, SVG, PNG, JPEG or TIFF into a job file
   xhgprint go FILE [--width MM] [--dpi 720|1080]
                                      rasterise and print in one go, while it is made (asks first)
+  xhgprint queries CAPTURE.bin [--all]
+                                     list the queries and settings in a capture, with the answers
   xhgprint verify CAPTURE.bin        offline self-test: rebuild every job of the capture
                                      and compare it byte for byte with what the vendor
                                      software sent
@@ -255,6 +257,18 @@ def cmd_status(a):
         printer.close()
 
 
+def cmd_queries(a):
+    from xhg import capture
+    for when, payload, reply in capture.commands(a.capture):
+        op = payload[0] | payload[1] << 8
+        if op != P.OP_QUERY and not a.all:
+            continue
+        what = f"query {payload[6]:#04x} {payload[8:24].hex(' ')}" if op == P.OP_QUERY else \
+            f"op {op} {payload[4:24].hex(' ')}"
+        answer = reply.rstrip(b"\0").hex(" ") if reply else "(no answer)"
+        print(f"{when:%H:%M:%S.%f}  {what}\n    -> {answer}")
+
+
 def _confirm(a):
     if not a.yes:
         answer = input("This prints on the printer (ink and media). Continue? [y/N] ")
@@ -347,6 +361,10 @@ def main():
     _rip_arguments(p)
     p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     p.set_defaults(fn=cmd_go)
+    p = sub.add_parser("queries")
+    p.add_argument("capture")
+    p.add_argument("--all", action="store_true", help="also list job commands")
+    p.set_defaults(fn=cmd_queries)
     p = sub.add_parser("verify")
     p.add_argument("capture")
     p.set_defaults(fn=cmd_verify)

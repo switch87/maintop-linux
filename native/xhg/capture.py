@@ -156,3 +156,22 @@ def _trim_setup_events(events):
     while events and events[0][0] == "R":
         events.pop(0)
     return events
+
+
+def commands(path):
+    """Yield (time, payload, reply payload or None) for every command in a capture (not print
+    data). Empty replies (op 0, the board is busy) are skipped."""
+    pending = None
+    for kind, when, data in records(path):
+        if len(data) != P.CMD_SIZE or not data.startswith(P.MAGIC + P.TAG_CMD):
+            continue
+        payload = data[P.HEADER_SIZE:P.HEADER_SIZE + P.CMD_PAYLOAD]
+        if kind == "W":
+            if pending:
+                yield pending + (None,)
+            pending = (when, payload)
+        elif kind == "R" and pending and struct.unpack_from("<H", payload, 0)[0] != 0:
+            yield pending + (payload,)
+            pending = None
+    if pending:
+        yield pending + (None,)
