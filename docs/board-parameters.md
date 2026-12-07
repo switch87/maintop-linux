@@ -51,7 +51,7 @@ first six coefficients.
 | 10 | u16 | 80 | unknown | – |
 | 12 | u16 | 18 | (not shown) | `[PRINT] Config2` |
 | 14 | u16 | 1491 | unknown; the board's log writes swath positions as `Pos(+1491)` | – |
-| 16 | u16 | 410 | very likely PRT ORIGIN (ADVANCED), in 1/180 inch: MainTop's print data puts pixel 0 at 417.5 = 410 + the black row's offset | – |
+| 16 | u16 | 410 | PRT ORIGIN in 1/180 inch (57.9 mm; the printer's panel showed about 58 mm on 2026-12-07). MainTop's print data puts pixel 0 at 417.5 = 410 + the black row's offset | – |
 | 20, 21, 22 | u8 | 21 22 24 | BI-DIR at SPEED HIGH, MID, LOW (status line `BD:21-22-24`) | `[BIDIR1] High`, `Mid`, `Low` |
 | 23–31 | 3 × 3 u8 | 20 22 24 | three more sets, unknown | – |
 | 34–39 | u8 | 5 4 3 2 1 0 | ink order K1 Y1 M2 M1 C2 C1 (status line `KYMMCC`) | `[INKORDER]` |
@@ -79,3 +79,13 @@ DEPTH 60 %, COLOR OFF, WIDTH 4 mm, MARGIN 2 mm, HORI SKIP BLANK ON, VERTI
 SKIP BLANK ON, PRINT OFFSET 50 mm; FEED BEFOR PRINT 0 mm, FEED AFTER PRINT
 0 mm. PRT DIR, PRT SPD, COLOR and the two SKIP BLANK settings are probably
 bits of `Config1` or `Config2`.
+
+## Setting the origin
+
+PRT ORIGIN is set on the printer's own control panel, without the vendor
+tool's password (the vendor's "C7 control panel menu instructions",
+chapter 2): in standby (IDLE) the left and right keys move the carriage and
+show `PRT. ORIGIN POS.` with `CURR.POS.` in mm; the confirm key saves the
+position, cancel keeps the old one. According to the manual a higher value
+moves the start of the print to the left. The board reports the value in
+the answer to `0x31` (offset 16) and to `0x35` (offset 22).
