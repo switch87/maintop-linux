@@ -31,7 +31,8 @@ deprecated; they still work in CUPS 2.4.
 
 Choose **XP600 eco-solvent (maintop-linux)** in the print dialog. Set the
 paper size to your design (A4 to A0, rolls of 1600 or 1800 mm, or a custom
-size up to 1800 mm wide); the picture is printed from the top left corner,
+size up to 1800 mm wide); the picture is printed from the top left corner
+(see [Where the page lands on the media](#where-the-page-lands-on-the-media)),
 and white space at the top is fed through without printing. Options:
 
 - **Resolution:** 360 × 720 or 360 × 1080 dpi (default).
@@ -49,6 +50,34 @@ lp -d XP600 -o Resolution=1080dpi design.pdf
 The printer can only be used by one program at a time. If MainTop, the
 Print Manager or the calibration tool has it open, the job waits and CUPS
 tries again later. If a job stops halfway, switch the printer off and on.
+
+## Where the page lands on the media
+
+The page is printed at its own size: a ruler of 100 × 50 mm printed at
+360 × 1080 dpi measured 100 × 50 mm (2026-12-07). Its top left corner is the
+printer's origin, and that is not the edge of the paper:
+
+- **Along the paper**, the top of the page is the paper that lies under the
+  back end of the print head when the job starts. On our printer that is
+  about 30 mm behind the line on the bed used to line up the edge of the
+  paper: with the paper's edge on that line, the page starts about 30 mm
+  below the edge (measured 2026-12-07).
+- **Across the paper**, the left edge of the page is a fixed position of the
+  carriage, wherever the paper lies. Not measured yet.
+
+To see both on your own printer, print a line of 100 × 0.5 mm from the
+origin without paper; the ink lands on the bed, so wipe it off afterwards
+with cleaning fluid:
+
+```bash
+native/xhgprint go native/pages/origin-line.svg --intensity 4 --no-rich-black
+```
+
+Because nothing moves under the head, the ten passes of the line land next
+to each other over about 2 cm instead of on top of each other. The left
+end of the streaks is the left edge of the page; the streak furthest back
+is the top of the page (the head prints the top lines of a page with its
+back nozzles first).
 
 ## Removing
 

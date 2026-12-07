@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="26mm" viewBox="0 0 100 26">
+  <!-- A line of 100 x 0.5 mm in the top left corner of the page: print it without
+       paper to see where the printer puts the corner of a page (docs/print-from-programs.md). -->
+  <rect width="100" height="26" fill="#fff"/>
+  <rect x="0" y="0" width="100" height="0.5" fill="#000"/>
+</svg>
