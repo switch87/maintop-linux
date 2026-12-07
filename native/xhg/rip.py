@@ -9,7 +9,7 @@ matrix at its own offset, so the planes do not print dot on dot.
 """
 import numpy as np
 
-from . import bluenoise
+from . import bluenoise, sources
 from .chart import LEVELS, N
 from .raster import Raster, pack
 
@@ -17,19 +17,12 @@ STRIP = 128
 OFFSETS = ((0, 0), (64, 32), (32, 96), (96, 64))      # per plane (K C M Y): lines, columns
 
 
+BAND = 512             # lines a StreamRaster asks of its source at a time
+
+
 def load_image(path, width_mm, ydpi):
     """The image as (lines, width, 3) uint8 RGB at 360 x ydpi dpi, width_mm wide, on white."""
-    from PIL import Image
-    with Image.open(path) as im:
-        im.load()
-        if im.mode in ("RGBA", "LA", "PA", "P") or "transparency" in im.info:
-            im = im.convert("RGBA")
-            white = Image.new("RGBA", im.size, (255, 255, 255, 255))
-            im = Image.alpha_composite(white, im)
-        im = im.convert("RGB")
-        width = round(width_mm / 25.4 * 360)
-        lines = round(width_mm / 25.4 * ydpi * im.height / im.width)
-        return np.asarray(im.resize((width, lines), Image.LANCZOS))
+    return sources.image_source(path, ydpi, width_mm).rgb
 
 
 def lookup(rgb, table):
@@ -65,14 +58,58 @@ def screen(shares, y0, thresholds):
     return out
 
 
-def rip(rgb, table, ydpi, thresholds=None):
-    """(lines, width, 3) uint8 RGB at 360 x ydpi dpi -> Raster."""
-    if thresholds is None:
-        thresholds = bluenoise.matrix()
+def raster_block(rgb, y0, table, thresholds, deep_black=None):
+    """(lines, width, 3) RGB starting at picture line y0 -> (4, lines, bytes) packed values."""
     lines, width = rgb.shape[:2]
     data = np.zeros((4, lines, (width * 2 + 7) // 8), np.uint8)
     for y in range(0, lines, STRIP):
-        values = screen(lookup(rgb[y:y + STRIP], table), y, thresholds)
+        part = rgb[y:y + STRIP]
+        shares = lookup(part, table)
+        if deep_black is not None:
+            shares[part.max(axis=-1) <= deep_black, 0] = (0, 0, 1)    # K: value 3
+        values = screen(shares, y0 + y, thresholds)
         for c in range(4):
             data[c, y:y + STRIP] = pack(values[c])
-    return Raster(data, width, ydpi)
+    return data
+
+
+def rip(rgb, table, ydpi, thresholds=None, deep_black=None):
+    """(lines, width, 3) uint8 RGB at 360 x ydpi dpi -> Raster."""
+    if thresholds is None:
+        thresholds = bluenoise.matrix()
+    return Raster(raster_block(rgb, 0, table, thresholds, deep_black), rgb.shape[1], ydpi)
+
+
+class StreamRaster:
+    """A raster made band by band from a source while convert() reads its lines in order."""
+    xdpi = 360
+    colours = 4
+
+    def __init__(self, source, table, ydpi, thresholds=None, deep_black=None):
+        self.source, self.table, self.ydpi, self.deep_black = source, table, ydpi, deep_black
+        self.thresholds = bluenoise.matrix() if thresholds is None else thresholds
+        self.width, self.height = source.width, source.height
+        self.bytes_per_plane = (self.width * 2 + 7) // 8
+        self._band = None
+
+    def _block(self, y0):
+        rgb = self.source.strip(y0, min(BAND, self.height - y0))
+        return raster_block(rgb, y0, self.table, self.thresholds, self.deep_black)
+
+    def line(self, y):
+        y0 = y // BAND * BAND
+        if self._band is None or self._band[0] != y0:
+            self._band = (y0, self._block(y0))
+        data = self._band[1][:, y - y0]
+        planes = [data[c].tobytes() for c in range(self.colours)]
+        return planes if any(p.strip(b"\0") for p in planes) else None
+
+    def lines(self):
+        return [self.line(y) for y in range(self.height)]
+
+    def to_raster(self):
+        data = np.zeros((4, self.height, self.bytes_per_plane), np.uint8)
+        for y0 in range(0, self.height, BAND):
+            block = self._block(y0)
+            data[:, y0:y0 + block.shape[1]] = block
+        return Raster(data, self.width, self.ydpi)

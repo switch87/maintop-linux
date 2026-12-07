@@ -9,7 +9,7 @@ import pytest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from xhg import chart, raster, rip        # noqa: E402
+from xhg import chart, raster, rip, sources   # noqa: E402
 from xhg.convert import convert           # noqa: E402
 
 THRESHOLDS = np.random.default_rng(9).permutation(64 * 64).reshape(64, 64).astype(np.float32)
@@ -78,6 +78,28 @@ def test_rip_then_convert_gives_a_job():
     table = random_table()
     job = convert(rip.rip(rgb, table, 720, THRESHOLDS))
     assert job.passes and sum(len(d) for _, d in job.passes) > 0
+
+
+def test_deep_black_gives_full_black_ink():
+    table = random_table()
+    rgb = np.full((20, 3, 3), 255, np.uint8)
+    rgb[:, 0] = (10, 20, 64)                            # all at most 64
+    rgb[:, 1] = (10, 20, 65)                            # one channel above
+    deep = raster.planes(rip.rip(rgb, table, 720, THRESHOLDS, deep_black=64))
+    plain = raster.planes(rip.rip(rgb, table, 720, THRESHOLDS))
+    assert (deep[0, :, 0] == 3).all()
+    assert (deep[1:] == plain[1:]).all()                # C, M and Y as the table says
+    assert (deep[:, :, 1:] == plain[:, :, 1:]).all()    # above the threshold: untouched
+
+
+def test_stream_raster_gives_the_same_lines():
+    rgb = np.random.default_rng(6).integers(0, 256, (700, 40, 3), dtype=np.uint8)
+    table = random_table()
+    whole = rip.rip(rgb, table, 720, THRESHOLDS)
+    s = rip.StreamRaster(sources.ArraySource(rgb), table, 720, THRESHOLDS)
+    assert (s.width, s.height, s.bytes_per_plane) == (40, 700, 10)
+    assert s.lines() == whole.lines()
+    assert (s.to_raster().data == whole.data).all()
 
 
 @pytest.mark.skipif(not os.environ.get("XHG_RIP_CHECK"),
