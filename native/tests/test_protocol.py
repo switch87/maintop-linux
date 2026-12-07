@@ -221,3 +221,61 @@ def test_rebuild_recorded_capture():
     r = subprocess.run([sys.executable, tool, "verify", os.environ["XHG_CAPTURE"]],
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+from xhg import sender as S                  # noqa: E402
+from xhg.convert import pass_command as real_pass_command   # noqa: E402
+
+
+class OriginBoard(FakeBoard):
+    """FakeBoard whose answer to 0x35 reports PRT ORIGIN."""
+
+    def __init__(self, origin):
+        super().__init__()
+        self.origin = origin
+        self.busy_once = False
+
+    def write(self, data):
+        if data.startswith(P.MAGIC + P.TAG_CMD) and struct.unpack_from("<H", data, 32)[0] == P.OP_QUERY \
+                and data[38] == 0x35:
+            self.writes.append(data)
+            payload = bytearray(struct.pack("<6H", 0x35, 1, 0, 2, 0, 0).ljust(30, b"\0"))
+            struct.pack_into("<H", payload, 22, self.origin)
+            self.queue.append(P.command(0x300, bytes(payload)))
+            return
+        super().write(data)
+
+
+def origin_job():
+    data = bytes(range(256)) * 80
+    return Job(setup=[P.query_payload(0x45), P.query_payload(0x35)],
+               prepare=struct.pack("<HH", P.OP_PREPARE, P.CONST),
+               start=struct.pack("<HH", P.OP_START, P.CONST),
+               passes=[(real_pass_command(1, 0, 107, 417, 417, 417, 0), b""),
+                       (real_pass_command(2, len(data), 107, 417, 1265, 422, 0), data)],
+               end=struct.pack("<HH", P.OP_END, P.CONST), source="test")
+
+
+def pass_positions(board):
+    return [struct.unpack_from("<3H", w, 32 + 46) for w in board.writes
+            if w.startswith(P.MAGIC + P.TAG_CMD) and struct.unpack_from("<H", w, 32)[0] == P.OP_PASS]
+
+
+def test_passes_move_with_the_boards_origin():
+    same, moved = OriginBoard(S.JOB_ORIGIN), OriginBoard(S.JOB_ORIGIN + 71)
+    Sender(same, sleep=lambda s: None).run(origin_job())
+    Sender(moved, sleep=lambda s: None).run(origin_job())
+    assert pass_positions(same)[-1] == (417, 1265, 422)
+    assert pass_positions(moved)[-1] == (488, 1336, 493)
+    assert len(pass_positions(moved)) == len(pass_positions(same))
+
+
+def test_no_origin_in_the_answer_moves_nothing():
+    assert S.board_origin(bytes(20)) is None
+    assert S.board_origin(bytes(30)) is None                    # 0 is not an origin
+    command = bytes(46) + struct.pack("<3H", 417, 1265, 422) + bytes(10)
+    assert S.shift_pass(command, 0) == command
+    assert struct.unpack_from("<3H", S.shift_pass(command, -7), 46) == (410, 1258, 415)
+    board = OriginBoard(0)
+    Sender(board, sleep=lambda s: None).run(origin_job())
+    assert pass_positions(board)[-1] == (417, 1265, 422)

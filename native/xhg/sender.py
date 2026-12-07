@@ -5,6 +5,7 @@
 The transport only needs write(bytes) and read() -> 128 bytes; that makes the
 logic testable against recorded captures without a printer.
 """
+import struct
 import time
 
 from . import protocol as P
@@ -14,6 +15,30 @@ REFUSED_DELAY = 1.0       # our own choice: how often to ask again while a query
 PREPARE_POLL = 0.02
 PREPARE_TIMEOUT = 300.0   # the board may home the carriage or warm up first
 PASS_TIMEOUT = 900.0      # how long one pass may stay "buffer full"
+JOB_ORIGIN = 410          # PRT ORIGIN (1/180 inch) the converter's positions and the recorded jobs were made for
+
+
+def board_origin(payload):
+    """PRT ORIGIN from the board's answer to query 0x35, or None."""
+    if len(payload) < 24:
+        return None
+    origin = struct.unpack_from("<H", payload, 22)[0]
+    return origin or None
+
+
+def shift_pass(command, shift):
+    """The OP_PASS payload with its carriage positions (u16 at 46, 48, 50) moved by shift."""
+    if not shift:
+        return command
+    out = bytearray(command)
+    for offset in (46, 48, 50):
+        value = struct.unpack_from("<H", out, offset)[0]
+        if value:
+            value += shift
+            if not 0 < value <= 0xFFFF:
+                raise P.ProtocolError(f"PRT ORIGIN moves the print off the carriage's range ({value})")
+            struct.pack_into("<H", out, offset, value)
+    return bytes(out)
 
 
 class Sender:
@@ -72,8 +97,14 @@ class Sender:
 
     # -- a whole job ---------------------------------------------------------
     def run(self, job, progress=None):
+        # MainTop puts the board's PRT ORIGIN into every pass; jobs made here assume JOB_ORIGIN,
+        # so the passes move by the difference (the answer to 0x35 reports it).
+        shift = 0
         for payload in job.setup:
-            self.query(payload)
+            r = self.query(payload)
+            if payload[6] == 0x35 and board_origin(r.payload):
+                shift = board_origin(r.payload) - JOB_ORIGIN
+        self.shift = shift
 
         self._command(job.prepare)
         deadline = self.clock() + PREPARE_TIMEOUT
@@ -94,6 +125,7 @@ class Sender:
 
         total = len(job.passes) if hasattr(job.passes, "__len__") else None
         for i, (command, data) in enumerate(job.passes):
+            command = shift_pass(command, shift)
             number, _ = P.pass_fields(command)
             deadline = self.clock() + PASS_TIMEOUT
             while True:

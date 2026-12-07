@@ -49,7 +49,9 @@ class Resolution:
 RESOLUTIONS = {720: Resolution(720, 1916, 3, 4), 1080: Resolution(1080, 1277, 4, 6)}
 ROWS = ((5,), (1, 0), (3, 2), (4,))                       # bits of the rows of K, C, M, Y
 OFFSET = {5: 0, 4: 64, 3: 248, 2: 312, 1: 496, 0: 560}   # row positions in records, from K
-ORIGIN = (1670, 1687)           # carriage record of the first record of pixel 0 (K row), per direction
+ORIGIN = (1670, 1687)           # carriage record of the first record of pixel 0 (K row), per direction,
+                                # for a board whose PRT ORIGIN is sender.JOB_ORIGIN (410); Sender moves
+                                # the passes when the board reports another one
 MIN_RECORDS = 48                # MainTop never sent a pass that fits in one packet
 SPEED = 30000                   # u16 at 44 and 52 of every pass command seen
 KEY = 0x0648                    # in every job seen (queries, start, end, high word of the job id)
