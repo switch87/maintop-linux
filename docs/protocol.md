@@ -73,7 +73,7 @@ The vendor software only sends the hello when it connects.
 5. End.
 
 Besides the byte count and pass number, the pass command describes the pass:
-u32 at offset 32 is the paper feed in 720 dpi lines (see
+u32 at offset 32 is the paper feed in lines of the picture (see
 [From pixels to drops](#from-pixels-to-drops)), u16 at 46 is the carriage
 position where the data starts, in 1/180 inch, and byte 56 is the direction
 (passes alternate 0 and 1 in bidirectional printing). Seen so far, meaning
@@ -98,21 +98,25 @@ not certain: u32 at 36, u16 at 44 and 54 (`30000`, speed?), u16 at 48 and 50
 
 ### From pixels to drops
 
-*Verified on two jobs*, both MainTop jobs at 360×720 dpi with 4 colours,
-printed on 2026-12-07 with Intensity at 2. For both, the spool file and the
-capture of the same print were kept:
+*Verified on three jobs*, all MainTop jobs with 4 colours, printed on
+2026-12-07 with Intensity at 2. For each, the spool file and the capture of
+the same print were kept:
 
-- a test design of 88 × 7 mm, 9 passes, with only pixel value 3;
-- a photo of 40 × 46 mm, 17 passes, with pixel values 1, 2 and 3.
+- a test design of 88 × 7 mm at 360×720 dpi, 9 passes, with only pixel
+  value 3;
+- a photo of 40 × 46 mm at 360×720 dpi, 17 passes, with pixel values 1, 2
+  and 3;
+- the same photo at 360×1080 dpi, 24 passes.
 
 Every drop lands on an ink pixel of its spool file. MainTop shifts some
 passes by 2 records (one pixel); see **Start** below.
 
-- **Lines.** Nozzle *n* of pass *p* prints line *y = 107·p − 4·(179 − n)*
-  of the 720 dpi picture, where line 0 is the first line of the spool file.
-  The 107 is the u32 at offset 32 of the pass command, so that field is the
-  paper feed in 720 dpi lines. The nozzles are 4 lines apart. Because 107 is
-  not a multiple of 4, successive passes fill different lines, so four
+- **Lines.** The nozzles are 1/180 inch apart: 4 lines at 720 dpi, 6 at
+  1080 dpi (the *pitch*). Nozzle *n* of pass *p* prints line
+  *y = 107·p − pitch·(179 − n)* of the picture, where line 0 is the first
+  line of the spool file. The 107 is the u32 at offset 32 of the pass
+  command, so that field is the paper feed in lines. Because 107 is not a
+  multiple of the pitch, successive passes fill different lines, so 4 (or 6)
   passes complete the picture between the nozzles.
 - **Columns.** Each 360 dpi pixel covers two records (two 720 dpi
   columns). The rows sit side by side on the carriage. Counted in records
@@ -151,17 +155,18 @@ passes by 2 records (one pixel); see **Start** below.
   other settings are not known yet.
 
 [`native/xhgprint convert`](../native) makes print data with these rules
-([`xhg/convert.py`](../native/xhg/convert.py)). For both jobs above it
-gives the same number of drops per colour on the same pixels as MainTop's
-job (for the photo: all but 2 of 840,000 pixels and colours), apart from the pixels that
-MainTop shifts. It places its data exactly at the start position. Printed
-on 2026-12-07, both converted jobs looked the same as MainTop's prints.
-Other details it copies from MainTop's jobs:
+([`xhg/convert.py`](../native/xhg/convert.py)). For all three jobs above
+it gives the same number of drops per colour and line as MainTop's job
+(for the photo at 720 dpi, also per pixel: all but 2 of 840,000 pixels and
+colours). It places its data exactly at the start position. Printed on
+2026-12-07, the converted test design and photo at 720 dpi looked the same
+as MainTop's prints. Other details it copies from MainTop's jobs:
 
 - Passes that would print nothing are left out. One pass without data and
   with a longer feed (a multiple of 107) takes their place; MainTop starts
   every job with such a pass when the picture does not start at the top.
-  The u32 at offset 36 grows with the feed: 1916 per 107 lines.
+- The u32 at offset 36 is the paper feed in motor steps (about 12,890 per
+  inch): 1916 per 107 lines at 720 dpi, 1277 at 1080 dpi.
 - u16 at 48 is where the ink of the pass ends (rounded to 1/180 inch),
   u16 at 50 where the next pass starts.
 - Byte 58 is 1 in passes with data that go in direction 0, otherwise 0.
@@ -170,11 +175,16 @@ Other details it copies from MainTop's jobs:
   4, u32 width + 1 at offset 8). The `0x35` query holds the width in 720 dpi
   columns (rounded up to a multiple of 32), the height in lines and the
   resolution.
+- Two bytes follow the vertical resolution: the last byte of the `0x35`
+  query (2 at 540, 3 at 720, 4 at 1080 dpi) and the u16 at offset 24 of the
+  start and end commands (3, 4 and 6: the number of lines between nozzles).
 
 ## Still unknown
 
 - The meaning of most job parameters (sub-command `0x35`) and pass fields
-  (u32 at 36, u16 at 44, 48, 50 and 54).
+  (u16 at 44, 52 and 54).
+- Other resolutions. A recorded job at 360×540 dpi used other feeds and
+  step counts that do not follow the rule above.
 - The drop tables for Intensity settings other than 2, and the exact mask
   that shares a line between two passes.
 - Colour management and halftoning: done by MainTop and its curve.

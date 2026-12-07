@@ -4,7 +4,7 @@
 > 2026-12-07 it printed a recorded alignment pattern, and two small jobs
 > converted from MainTop spool files (a test design and a photo), which
 > looked the same as MainTop's own prints of them (three tests, one
-> printer, 360×720 dpi only). Keep using MainTop in Wine for real work.
+> printer, 360×720 dpi). Keep using MainTop in Wine for real work.
 
 `xhgprint` talks to the board directly through libusb, without Wine. It
 sends job files, building every packet itself (sequence numbers, checksums,
@@ -66,12 +66,13 @@ native/xhgprint convert job.prn -o job.xhg
 `convert` turns a spool file into a job file, following
 [From pixels to drops](../docs/protocol.md#from-pixels-to-drops). To get the
 spool file, print from MainTop DTP with **Print to File** (Print →
-Properties: v360x720, Auto-set Paper). Only 360×720 dpi with 4 colours is
-supported, and the drops per pixel are what MainTop sends with Intensity at
-2, because those are the cases traced on real prints. For the two traced
-prints (a test design and a photo), the converted job gives every pixel the
-same number of drops per colour as MainTop's own job, apart from pixels that
-MainTop moved by one column. Where MainTop makes a pseudo-random choice
+Properties: v360x720 or v360x1080, Auto-set Paper). Only 360×720 and
+360×1080 dpi with 4 colours are supported, and the drops per pixel are what
+MainTop sends with Intensity at 2, because those are the cases traced on
+real prints. For the three traced prints (a test design and a photo at
+720 dpi, the photo at 1080 dpi), the converted job gives the same number of
+drops per colour and line as MainTop's own job. A converted 1080 dpi job
+has not been printed yet. Where MainTop makes a pseudo-random choice
 (which pass prints a shared line, which place a single drop gets), the
 converter uses a pattern of its own. `--no-rich-black` leaves out the C, M
 and Y that MainTop adds under full black.

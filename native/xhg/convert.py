@@ -30,10 +30,23 @@ from . import protocol as P
 from .jobfile import Job
 
 NOZZLES = 180
-FEED = 107                      # paper feed per pass in 720 dpi lines (pass command u32 at 32)
-FEED_STEPS = 1916               # u32 at 36 for a feed of 107 lines; scales with the feed
-REACH = 4 * (NOZZLES - 1)       # nozzle 0 of pass q prints line FEED*q - REACH
+FEED = 107                      # paper feed per pass in lines (pass command u32 at 32)
 OVERLAP = NOZZLES - 1 - FEED    # 72: the later pass's nozzles 0..72 share lines with the earlier one
+
+
+class Resolution:
+    """What changes with the vertical resolution (horizontal is always 360 dpi)."""
+
+    def __init__(self, ydpi, feed_steps, setup_byte, start_byte):
+        self.ydpi = ydpi
+        self.pitch = ydpi // 180            # lines between two nozzles
+        self.reach = self.pitch * (NOZZLES - 1)   # nozzle n of pass q prints line FEED*q - reach + pitch*n
+        self.feed_steps = feed_steps        # u32 at 36 of the pass command for a feed of 107 lines
+        self.setup_byte = setup_byte        # last byte of the 0x35 query
+        self.start_byte = start_byte        # u16 at 24 of the start and end commands
+
+
+RESOLUTIONS = {720: Resolution(720, 1916, 3, 4), 1080: Resolution(1080, 1277, 4, 6)}
 ROWS = ((5,), (1, 0), (3, 2), (4,))                       # bits of the rows of K, C, M, Y
 OFFSET = {5: 0, 4: 64, 3: 248, 2: 312, 1: 496, 0: 560}   # row positions in records, from K
 ORIGIN = (1670, 1687)           # carriage record of the first record of pixel 0 (K row), per direction
@@ -75,13 +88,15 @@ def _cyclic(noise, start, length):
     return (noise * ((start + length) // len(noise) + 1))[start:start + length]
 
 
-def cover(y):
-    """The passes that can print line y, as (pass, nozzle), earliest first."""
+def cover(y, pitch=4):
+    """The passes that can print line y, as (pass, nozzle), earliest first; pitch is the
+    number of lines between two nozzles (4 at 720 dpi, 6 at 1080 dpi)."""
+    reach = pitch * (NOZZLES - 1)
     out = []
-    for q in range(max(1, -(-y // FEED)), (y + REACH) // FEED + 1):
-        n4 = y + REACH - FEED * q
-        if n4 % 4 == 0:
-            out.append((q, n4 // 4))
+    for q in range(max(1, -(-y // FEED)), (y + reach) // FEED + 1):
+        n = y + reach - FEED * q
+        if n % pitch == 0:
+            out.append((q, n // pitch))
     return out
 
 
@@ -106,24 +121,27 @@ def _picks(y, salt, length):
     return [int.from_bytes(seq.translate(t), "little") for t in PICK]
 
 
-def pass_command(number, size, feed, start, ink_end, next_start, direction):
-    """OP_PASS payload. start, ink_end and next_start are carriage positions in 1/180 inch."""
+def pass_command(number, size, feed, start, ink_end, next_start, direction, feed_steps=1916):
+    """OP_PASS payload. start, ink_end and next_start are carriage positions in 1/180 inch;
+    feed_steps is the u32 at 36 for a feed of 107 lines (see Resolution)."""
     return (struct.pack("<HH", P.OP_PASS, P.CONST) + bytes(4) + struct.pack("<I", size) + bytes(16)
-            + struct.pack("<HHII", number, 0, feed, feed * FEED_STEPS // FEED) + bytes(4)
+            + struct.pack("<HHII", number, 0, feed, feed * feed_steps // FEED) + bytes(4)
             + struct.pack("<6H", SPEED, start, ink_end, next_start, SPEED, 0x0301)
             + bytes([direction, 0xFF, 1 if size and direction == 0 else 0])).ljust(P.CMD_PAYLOAD, b"\0")
 
 
-def _job_commands(mrl, job_id):
+def _job_commands(mrl, job_id, res):
     width_records = -(-2 * mrl.width // 32) * 32
     setup = [P.query_payload(0x45, bytes.fromhex("01001100")),
              P.query_payload(0x35, struct.pack("<IIHHH", width_records, mrl.height, mrl.xdpi,
-                                               mrl.ydpi, mrl.xdpi) + bytes.fromhex("ffff0204032603"))]
+                                               mrl.ydpi, mrl.xdpi)
+                             + bytes.fromhex("ffff02040326") + bytes([res.setup_byte]))]
     prepare = struct.pack("<HH", P.OP_PREPARE, P.CONST) + bytes(8) + struct.pack("<I", job_id) \
         + bytes(6) + struct.pack("<H", 3)
     height_mm = round(mrl.height * 25.4 / mrl.ydpi)
     width_mm = round(mrl.width * 25.4 / mrl.xdpi) + 1
-    page = struct.pack("<IIHH", height_mm, width_mm, 0, KEY) + bytes(6) + struct.pack("<HH", 3, 4)
+    page = struct.pack("<IIHH", height_mm, width_mm, 0, KEY) + bytes(6) \
+        + struct.pack("<HH", 3, res.start_byte)
     return (setup, prepare, struct.pack("<HH", P.OP_START, P.CONST) + page,
             struct.pack("<HH", P.OP_END, P.CONST) + page)
 
@@ -166,17 +184,17 @@ class _Lines:
             del self.cache[k]
 
 
-def _rows(lines, q, rich_black):
+def _rows(lines, q, rich_black, res):
     """{nozzle: (row ints for bits 0..5)} of pass q, before placing them on the carriage."""
     out = {}
     for n in range(NOZZLES):
-        y = FEED * q - REACH + 4 * n
+        y = FEED * q - res.reach + res.pitch * n
         if not 0 <= y < len(lines):
             continue
         ink = lines.ink(y)
         if ink is None:
             continue
-        both = cover(y)
+        both = cover(y, res.pitch)
         if len(both) == 2:
             mask = _later720(y, both[1][1], lines.length)
             if q == both[0][0]:
@@ -232,17 +250,19 @@ def _place(rows, direction, length):
 
 def convert(mrl, job_id=None, rich_black=True, source=""):
     """A Job (see jobfile.py) that prints the spool file `mrl` (an MrlFile)."""
-    if (mrl.xdpi, mrl.ydpi) != (360, 720):
-        raise ConvertError(f"only 360 x 720 dpi is understood yet (this file: {mrl.xdpi} x {mrl.ydpi})")
+    if mrl.xdpi != 360 or mrl.ydpi not in RESOLUTIONS:
+        raise ConvertError(f"only 360 x 720 and 360 x 1080 dpi are understood yet "
+                           f"(this file: {mrl.xdpi} x {mrl.ydpi})")
     if mrl.colours != 4:
         raise ConvertError(f"only 4 colours are understood yet (this file: {mrl.colours})")
+    res = RESOLUTIONS[mrl.ydpi]
     if job_id is None:
         job_id = (KEY << 16) | (int(time.time()) & 0xFFFF)
     lines = _Lines(mrl)
     plan, skipped = [], 0              # plan: ("skip", passes) or ("data", data, start, ink_end, dir)
-    for q in range(1, (len(lines) - 1 + REACH) // FEED + 1):
-        rows = _rows(lines, q, rich_black)
-        lines.forget_before(FEED * (q + 1) - REACH)
+    for q in range(1, (len(lines) - 1 + res.reach) // FEED + 1):
+        rows = _rows(lines, q, rich_black, res)
+        lines.forget_before(FEED * (q + 1) - res.reach)
         if not rows:
             skipped += 1
             continue
@@ -256,11 +276,12 @@ def convert(mrl, job_id=None, rich_black=True, source=""):
     passes = []
     for i, p in enumerate(plan):
         if p[0] == "skip":
-            passes.append((pass_command(i + 1, 0, FEED * p[1], 0, 0, 0, 0), b""))
+            passes.append((pass_command(i + 1, 0, FEED * p[1], 0, 0, 0, 0, res.feed_steps), b""))
             continue
         _, data, start, ink_end, direction = p
         following = [s for s in plan[i + 1:] if s[0] == "data"]
         next_start = following[0][2] if following else ink_end
-        passes.append((pass_command(i + 1, len(data), FEED, start, ink_end, next_start, direction), data))
-    setup, prepare, start, end = _job_commands(mrl, job_id)
+        passes.append((pass_command(i + 1, len(data), FEED, start, ink_end, next_start, direction,
+                                    res.feed_steps), data))
+    setup, prepare, start, end = _job_commands(mrl, job_id, res)
     return Job(setup, prepare, start, passes, end, source)

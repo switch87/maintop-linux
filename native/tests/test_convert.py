@@ -26,8 +26,8 @@ OFFSET = {5: 0, 4: 64, 3: 248, 2: 312, 1: 496, 0: 560}
 ORIGIN = {0: 1670, 1: 1687}
 
 
-def image(width, height, pixels, value=3, page_height=None):
-    """An MRL file at 360x720 dpi with 4 planes and `height` lines; pixels is a set of
+def image(width, height, pixels, value=3, page_height=None, ydpi=720):
+    """An MRL file at 360 x ydpi dpi with 4 planes and `height` lines; pixels is a set of
     (plane, x, y). Like MainTop, the header may announce a taller page."""
     bpp = (width * 2 + 7) // 8
     rows = collections.defaultdict(lambda: [bytearray(bpp) for _ in range(4)])
@@ -37,7 +37,7 @@ def image(width, height, pixels, value=3, page_height=None):
     body = b""
     for y in range(height):
         body += line([bytes(p) for p in rows[y]], compressed=False) if y in rows else b"\x1bT\x00"
-    head = header(width, page_height or height, colours=4, xdpi=360, ydpi=720)
+    head = header(width, page_height or height, colours=4, xdpi=360, ydpi=ydpi)
     return MrlFile(head + body + esc_s(0x41))
 
 
@@ -52,6 +52,7 @@ def u32(b, off):
 def drops_by_column(job):
     """Every drop of a job as a count per (row bit, x, y, column of the pixel)."""
     out = collections.Counter()
+    pitch = u16(job.setup[1], 18) // 180           # lines between nozzles: vertical dpi / 180
     q = 1                                          # pass number, counting skipped passes
     for command, data in job.passes:
         d, start = command[56], u16(command, 46)
@@ -62,7 +63,7 @@ def drops_by_column(job):
                 for b in range(6):
                     if v >> b & 1:
                         x2 = a - ORIGIN[d] - OFFSET[b]
-                        out[(b, x2 // 2, 107 * q - 716 + 4 * n, x2 % 2)] += 1
+                        out[(b, x2 // 2, 107 * q - pitch * (179 - n), x2 % 2)] += 1
         q += u32(command, 32) // 107
     return out
 
@@ -103,6 +104,32 @@ def test_lines_and_nozzles():
         c = convert.cover(y)
         assert 1 <= len(c) <= 2
         assert all(107 * q - 716 + 4 * n == y and 0 <= n < 180 for q, n in c)
+
+
+def test_lines_and_nozzles_at_1080_dpi():
+    # at 360 x 1080 dpi the nozzles are 6 lines apart (MainTop's photo job of 07/12)
+    for y in range(3000):
+        c = convert.cover(y, pitch=6)
+        assert 1 <= len(c) <= 2
+        assert all(107 * q - 6 * (179 - n) == y and 0 <= n < 180 for q, n in c)
+
+
+def test_every_drop_lands_on_its_pixel_and_row_at_1080_dpi():
+    pixels = random_pixels(40, 700, seed=5)
+    job = convert.convert(image(40, 700, pixels, ydpi=1080), rich_black=False)
+    assert drops(job) == expected(pixels)
+    assert all(u32(c, 36) == u32(c, 32) // 107 * 1277 for c, _ in job.passes)
+
+
+def test_job_commands_like_maintop_at_1080_dpi():
+    # MainTop's photo job of 07/12: 566 x 1934 pixels at 360 x 1080 dpi (40 x 46 mm)
+    job = convert.convert(image(566, 30, {(K, 1, 29)}, page_height=1934, ydpi=1080))
+    pad = lambda h: bytes.fromhex(h).ljust(94, b"\0")         # noqa: E731
+    assert job.setup[1].ljust(94, b"\0") == pad(
+        "01 00 31 86 48 06 35 00 80 04 00 00 8e 07 00 00 68 01 38 04 68 01 ff ff 02 04 03 26 04")
+    start = "31 86 2d 00 00 00 29 00 00 00 00 00 48 06 00 00 00 00 00 00 03 00 06 00"
+    assert job.start.ljust(94, b"\0") == pad("03 00 " + start)
+    assert job.end.ljust(94, b"\0") == pad("09 00 " + start)
 
 
 def test_two_passes_share_a_line_by_nozzle():
