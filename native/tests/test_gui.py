@@ -20,3 +20,46 @@ def test_dutch_when_the_system_speaks_dutch():
     assert i18n.language({"LANGUAGE": "nl_BE:nl", "LANG": "en_US.UTF-8"}) == "nl"
     assert i18n.language({"LANG": "nl_BE.UTF-8"}) == "nl"
     assert i18n.language({}) == "en"
+
+
+QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+from xhg import board                        # noqa: E402
+from xhg.gui.window import MainWindow        # noqa: E402
+
+APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+PAYLOAD = struct.pack("<4H", 0x31, 1, 0, 2) + struct.pack("<5H", 2200, 80, 18, 1491, 410)
+FIELDS = (board.Field("origin", "PRT ORIGIN:", "Print setup", 0x31, 16, unit="1/180 in"),)
+
+
+def now(fn, done):
+    try:
+        done(fn(), None)
+    except Exception as e:
+        done(None, e)
+
+
+def texts(widget):
+    return [w.text() for w in widget.findChildren(QtWidgets.QLineEdit)]
+
+
+def test_window_shows_fields_by_tab(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS)
+    w.refresh()
+    tabs = [w.tabs.tabText(i) for i in range(w.tabs.count())]
+    assert tabs == ["Info"] + list(board.GROUPS)
+    assert texts(w.tabs.widget(1)) == ["410 1/180 in"]
+    assert w.status.text() == "Read from the printer."
+    table = w.tabs.widget(0).findChild(QtWidgets.QTableWidget) or w.tabs.widget(0)
+    assert table.item(4, 3).text() == "410"          # 0x31, offset 16 is the fifth word
+
+
+def test_window_reports_errors(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+
+    def busy():
+        raise RuntimeError("the printer is in use by MainTop")
+    w = MainWindow(busy, run=now, fields=FIELDS)
+    w.refresh()
+    assert w.status.text() == "the printer is in use by MainTop"
+    assert w.button.isEnabled()
