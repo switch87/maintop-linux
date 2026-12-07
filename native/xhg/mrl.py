@@ -109,5 +109,6 @@ class MrlFile:
                 p += 2 + size
                 plane = unpackbits(raw) if c & 0x80 else raw
                 planes.append(plane[:self.bytes_per_plane].ljust(self.bytes_per_plane, b"\0"))
+            planes += [bytes(self.bytes_per_plane)] * (self.colours - len(planes))
             out.append(planes)
         return out

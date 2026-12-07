@@ -14,7 +14,8 @@ flow control). A job file comes from one of two places:
   [Reading a capture](../docs/troubleshooting.md#reading-a-capture));
 - `xhgprint convert`, which makes the print data itself from a spool file
   that MainTop wrote with **Print to File**. MainTop is then only used as the
-  RIP. Tested with one small job (88 × 7 mm).
+  RIP. Printed once (a test design of 88 × 7 mm), and checked offline
+  against MainTop's own jobs for that design and a photo.
 
 It needs only Python 3 and libusb-1.0 (Wine already depends on it). It never
 touches the Wine prefix, MainTop or `ezusbwine`.
@@ -66,12 +67,14 @@ native/xhgprint convert job.prn -o job.xhg
 [From pixels to drops](../docs/protocol.md#from-pixels-to-drops). To get the
 spool file, print from MainTop DTP with **Print to File** (Print →
 Properties: v360x720, Auto-set Paper). Only 360×720 dpi with 4 colours is
-supported, because that is the only case traced on a real print. For that
-print, the converted job places the same number of drops on the same pixels
-as MainTop's own job, apart from a few pixels that MainTop moved by one
-column. Lines that lie under two passes are shared with a pattern of its
-own. `--black-only` prints black pixels with K ink only; by default they
-also get Y and some C and M, as MainTop did.
+supported, and the drops per pixel are what MainTop sends with Intensity at
+2, because those are the cases traced on real prints. For the two traced
+prints (a test design and a photo), the converted job gives every pixel the
+same number of drops per colour as MainTop's own job, apart from pixels that
+MainTop moved by one column. Where MainTop makes a pseudo-random choice
+(which pass prints a shared line, which place a single drop gets), the
+converter uses a pattern of its own. `--no-rich-black` leaves out the C, M
+and Y that MainTop adds under full black.
 
 `status` only asks the board the questions the calibration tool asks when it
 connects. Right after a job, or just after switching on, the board refuses

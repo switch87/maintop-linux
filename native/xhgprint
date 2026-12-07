@@ -115,7 +115,7 @@ def cmd_convert(a):
     from xhg.convert import ConvertError, convert
     from xhg.mrl import MrlError, MrlFile
     try:
-        job = convert(MrlFile.load(a.mrl), rich_black=not a.black_only,
+        job = convert(MrlFile.load(a.mrl), rich_black=not a.no_rich_black,
                       source=f"converted from {os.path.basename(a.mrl)}")
     except (ConvertError, MrlError) as e:
         sys.exit(f"xhgprint: {e}")
@@ -215,8 +215,8 @@ def main():
     p = sub.add_parser("convert")
     p.add_argument("mrl")
     p.add_argument("-o", "--output", required=True)
-    p.add_argument("--black-only", action="store_true",
-                   help="print K pixels with black ink only (MainTop added Y, M and C under K)")
+    p.add_argument("--no-rich-black", action="store_true",
+                   help="do not raise C, M and Y under full black (MainTop raises them to at least 2)")
     p.set_defaults(fn=cmd_convert)
     p = sub.add_parser("verify")
     p.add_argument("capture")

@@ -31,8 +31,9 @@ def image(width, height, pixels, value=3, page_height=None):
     (plane, x, y). Like MainTop, the header may announce a taller page."""
     bpp = (width * 2 + 7) // 8
     rows = collections.defaultdict(lambda: [bytearray(bpp) for _ in range(4)])
-    for c, x, y in pixels:
-        rows[y][c][x // 4] |= value << (6 - 2 * (x % 4))
+    values = pixels if isinstance(pixels, dict) else dict.fromkeys(pixels, value)
+    for (c, x, y), v in values.items():
+        rows[y][c][x // 4] |= v << (6 - 2 * (x % 4))
     body = b""
     for y in range(height):
         body += line([bytes(p) for p in rows[y]], compressed=False) if y in rows else b"\x1bT\x00"
@@ -48,8 +49,8 @@ def u32(b, off):
     return struct.unpack_from("<I", b, off)[0]
 
 
-def drops(job):
-    """Every drop of a job as a count per (row bit, x, y)."""
+def drops_by_column(job):
+    """Every drop of a job as a count per (row bit, x, y, column of the pixel)."""
     out = collections.Counter()
     q = 1                                          # pass number, counting skipped passes
     for command, data in job.passes:
@@ -60,8 +61,28 @@ def drops(job):
                 v = data[r * 180 + n]
                 for b in range(6):
                     if v >> b & 1:
-                        out[(b, (a - ORIGIN[d] - OFFSET[b]) // 2, 107 * q - 716 + 4 * n)] += 1
+                        x2 = a - ORIGIN[d] - OFFSET[b]
+                        out[(b, x2 // 2, 107 * q - 716 + 4 * n, x2 % 2)] += 1
         q += u32(command, 32) // 107
+    return out
+
+
+def drops(job):
+    """Every drop of a job as a count per (row bit, x, y)."""
+    out = collections.Counter()
+    for (b, x, y, _), v in drops_by_column(job).items():
+        out[(b, x, y)] += v
+    return out
+
+
+COLOUR = {5: "K", 4: "Y", 3: "M", 2: "M", 1: "C", 0: "C"}
+
+
+def per_colour(job):
+    """Drops per (colour, x, y)."""
+    out = collections.Counter()
+    for (b, x, y), v in drops(job).items():
+        out[(COLOUR[b], x, y)] += v
     return out
 
 
@@ -125,14 +146,52 @@ def test_blank_bands_become_one_skipping_pass():
     assert drops(job) == expected(pixels)
 
 
-def test_rich_black_adds_yellow_and_one_magenta_and_one_cyan_row():
-    pixels = {(K, x, y) for x in range(50) for y in range(100, 140)}
-    got = drops(convert.convert(image(50, 140, pixels)))
-    for _, x, y in pixels:
-        assert got[(5, x, y)] == got[(4, x, y)] == 2
-        assert sorted([got[(3, x, y)], got[(2, x, y)]]) == [0, 2]
-        assert sorted([got[(1, x, y)], got[(0, x, y)]]) == [0, 2]
-    assert len(got) == 4 * len(pixels)
+def test_value_1_is_one_drop_in_either_column():
+    # K and Y have one row: value 1 fires one of the pixel's two columns, 2 and 3 fire both
+    pixels = {(c, x, y): v for c in (K, Y) for v, x in ((1, 5), (2, 6), (3, 7)) for y in range(100, 300)}
+    got = drops_by_column(convert.convert(image(20, 300, pixels), rich_black=False))
+    for (c, x, y), v in pixels.items():
+        columns = [got[(ROWS[c][0], x, y, h)] for h in (0, 1)]
+        assert sorted(columns) == ([0, 1] if v == 1 else [1, 1])
+    assert 60 < sum(got[(5, 5, y, 0)] for y in range(100, 300)) < 140
+
+
+def test_two_row_colours_spread_their_drops_over_both_rows():
+    # C and M have four places per pixel (two rows, two columns): value 1 is one drop,
+    # value 2 is one row or one column in each row, value 3 is all four
+    pixels = {(c, x, y): v for c in (C, M) for v, x in ((1, 5), (2, 6), (3, 7)) for y in range(100, 400)}
+    got = drops_by_column(convert.convert(image(20, 400, pixels), rich_black=False))
+    seen = collections.Counter()
+    for (c, x, y), v in pixels.items():
+        a, b = ROWS[c]
+        p = tuple(got[(r, x, y, h)] for r in (a, b) for h in (0, 1))
+        assert sum(p) == {1: 1, 2: 2, 3: 4}[v] and max(p) == 1
+        if v == 2:
+            assert p in ((1, 1, 0, 0), (0, 0, 1, 1), (1, 0, 0, 1), (0, 1, 1, 0))
+        seen[(v, p)] += 1
+    assert sum(1 for k in seen if k[0] == 1) == 4 and sum(1 for k in seen if k[0] == 2) == 4
+
+
+def test_full_black_lifts_the_other_colours_to_at_least_2():
+    # MainTop at Intensity 2: under K = 3, C, M and Y become their value | 2; under K = 2 nothing changes
+    lifted = {0: 2, 1: 3, 2: 2, 3: 3}
+    pixels = {}
+    for x, v in enumerate(lifted):
+        for y in range(100, 200):
+            pixels[(K, x, y)] = 3
+            pixels[(K, x + 10, y)] = 2
+            for c in (C, M, Y):
+                if v:
+                    pixels[(c, x, y)] = pixels[(c, x + 10, y)] = v
+    got = per_colour(convert.convert(image(20, 200, pixels)))
+    plain = per_colour(convert.convert(image(20, 200, pixels), rich_black=False))
+    drops_of = {0: 0, 1: 1, 2: 2, 3: 4}
+    for x, v in enumerate(lifted):
+        for y in range(100, 200):
+            assert got[("C", x, y)] == got[("M", x, y)] == drops_of[lifted[v]]
+            assert got[("Y", x, y)] == 2 and got[("K", x, y)] == 2
+            assert got[("C", x + 10, y)] == plain[("C", x, y)] == drops_of[v]
+            assert got[("Y", x + 10, y)] == plain[("Y", x, y)] == min(drops_of[v], 2)
 
 
 def test_the_same_file_gives_the_same_job():
@@ -140,6 +199,13 @@ def test_the_same_file_gives_the_same_job():
     a = convert.convert(image(20, 300, pixels), job_id=1)
     b = convert.convert(image(20, 300, pixels), job_id=1)
     assert a.passes == b.passes
+
+
+def test_right_to_left_pass_ending_on_a_whole_position():
+    # K row: pixel 100, and only the second column of pixel 0 (carriage record 1688, a multiple of 4)
+    data, start, _ = convert._place({0: (0, 0, 0, 0, 0, 1 << 8 | 1 << 8 * 200)}, 1, 256)
+    assert start == 472                                      # record 0 is carriage record 1888
+    assert data[(4 * start - 1887) * 180] == data[(4 * start - 1688) * 180] == 0x20
 
 
 def test_pass_data_is_never_a_single_packet():
@@ -173,27 +239,21 @@ def test_job_commands_like_maintop():
     assert job.end.ljust(94, b"\0") == pad("09 00 " + start)
 
 
-@pytest.mark.skipif(not os.environ.get("XHG_PAIR"),
-                    reason="set XHG_PAIR=SPOOL.mrl:MAINTOP.xhg, a spool file and MainTop's job of it")
-def test_drops_like_a_maintop_job():
+@pytest.mark.skipif(not os.environ.get("XHG_PAIRS"),
+                    reason="set XHG_PAIRS=SPOOL.mrl:MAINTOP.xhg[,...], spool files and MainTop's jobs of them")
+def test_drops_like_maintop_jobs():
+    # MainTop shifts some passes by one pixel, so compare the drops per colour and line
     from xhg.jobfile import Job
-    spool, recorded = os.environ["XHG_PAIR"].split(":")
-    colour = {5: "K", 4: "Y", 3: "M", 2: "M", 1: "C", 0: "C"}
-
-    def per_colour(job):
-        out = collections.Counter()
-        for (b, x, y), v in drops(job).items():
-            out[(colour[b], x, y)] += v
-        return out
-    ours = per_colour(convert.convert(MrlFile.load(spool)))
-    theirs = per_colour(Job.load(recorded))
-    pixels = ours.keys() | theirs.keys()
-    assert sum(1 for k in pixels if ours[k] == theirs[k]) / len(pixels) > 0.995
+    for pair in os.environ["XHG_PAIRS"].split(","):
+        spool, recorded = pair.split(":")
+        ours, theirs = collections.Counter(), collections.Counter()
+        for out, job in ((ours, convert.convert(MrlFile.load(spool))), (theirs, Job.load(recorded))):
+            for (c, _, y), v in per_colour(job).items():
+                out[(c, y)] += v
+        assert ours == theirs, pair
 
 
 def test_refuses_what_is_not_understood_yet():
     other = MrlFile(header(40, 5, colours=4, xdpi=720, ydpi=360) + esc_s(0x41))
     with pytest.raises(convert.ConvertError, match="360 x 720"):
         convert.convert(other)
-    with pytest.raises(convert.ConvertError, match="values 1 and 2"):
-        convert.convert(image(40, 40, {(K, 1, 33)}, value=1))

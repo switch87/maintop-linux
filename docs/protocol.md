@@ -98,10 +98,15 @@ not certain: u32 at 36, u16 at 44 and 54 (`30000`, speed?), u16 at 48 and 50
 
 ### From pixels to drops
 
-*Verified on one job:* a MainTop job at 360×720 dpi, 88 × 7 mm, 4 colours,
-9 passes. Its spool file and the capture of the same print were both kept.
-Every drop in passes 1–8 lands on an ink pixel of the spool file. The last
-pass is off by one pixel; that rounding is not understood yet.
+*Verified on two jobs*, both MainTop jobs at 360×720 dpi with 4 colours,
+printed on 2026-12-07 with Intensity at 2. For both, the spool file and the
+capture of the same print were kept:
+
+- a test design of 88 × 7 mm, 9 passes, with only pixel value 3;
+- a photo of 40 × 46 mm, 17 passes, with pixel values 1, 2 and 3.
+
+Every drop lands on an ink pixel of its spool file. MainTop shifts some
+passes by 2 records (one pixel); see **Start** below.
 
 - **Lines.** Nozzle *n* of pass *p* prints line *y = 107·p − 4·(179 − n)*
   of the 720 dpi picture, where line 0 is the first line of the spool file.
@@ -118,27 +123,40 @@ pass is off by one pixel; that rounding is not understood yet.
   and the row offsets change sign.
 - **Start.** The u16 at offset 46 of the pass command is where the data
   starts, in 1/180 inch (4 records). A pass that starts *k* units later has
-  its records shifted by *4k*.
+  its records shifted by *4k*. MainTop starts the data of a pass at its
+  first ink record but rounds this position down, so in about half of the
+  passes its data sits 2 records further than the position says.
 - **Two passes on one line.** The head covers 720 lines and the feed is
   107, so a line lies under one or two passes with the right nozzle
   spacing. Under two passes, every drop is still printed exactly once. Which
   pass prints a pixel shifts gradually across the 73 overlapping nozzles:
   from nozzle 107 to 179 of the earlier pass, its share goes from all to
   none, close to linearly. The choice per pixel looks pseudo-random.
-- **Colours.** The four planes of the spool file are K, C, M and Y. In this
-  job, a C or M pixel fired both rows of its colour, and a Y pixel the single
-  Y row. A K pixel fired K, Y, and one M and one C row. A pixel is printed
-  when its value is 3; this job had no other values.
-- The capture from 03/12 of the same design and settings also fits this
-  mapping (passes 1–7, every drop on ink). It used fewer drops: K pixels
-  often got K only, and C and M pixels often one row. So the driver decides
-  how many drops a pixel gets, from a setting that is not known yet.
+- **Colours.** The four planes of the spool file are K, C, M and Y. A pixel
+  has two places per row of its colour: its two records. K and Y have one
+  row each, C and M two, so four places. With Intensity at 2:
+
+  | value | K, Y | C, M |
+  |---|---|---|
+  | 1 | one drop, in either place (half and half) | one drop, in any of the four places |
+  | 2 | both places | two drops: one row, or the first place of one row and the second of the other (a quarter each) |
+  | 3 | both places | all four places |
+
+  Under a K pixel with value 3, C, M and Y get at least value 2 (MainTop
+  takes value | 2). Which place or pattern a pixel gets looks pseudo-random.
+- **Intensity.** The Intensity setting in MainTop's printer properties
+  changes how many drops a value gets, after rasterising: the spool file
+  stays the same. The capture from 03/12 of the test design was made with
+  another setting and has fewer drops on the same pixels. The tables for
+  other settings are not known yet.
 
 [`native/xhgprint convert`](../native) makes print data with these rules
-([`xhg/convert.py`](../native/xhg/convert.py)). For the job above it gives
-the same number of drops on the same pixels as MainTop's job, apart from the
-last pass. Printed on 2026-12-07, the converted job looked the same as
-MainTop's print. Other details it copies from MainTop's jobs:
+([`xhg/convert.py`](../native/xhg/convert.py)). For both jobs above it
+gives the same number of drops per colour on the same pixels as MainTop's
+job (for the photo: all but 2 of 840,000 pixels and colours), apart from the pixels that
+MainTop shifts. It places its data exactly at the start position. Printed
+on 2026-12-07, the converted test design looked the same as MainTop's print.
+Other details it copies from MainTop's jobs:
 
 - Passes that would print nothing are left out. One pass without data and
   with a longer feed (a multiple of 107) takes their place; MainTop starts
@@ -157,9 +175,8 @@ MainTop's print. Other details it copies from MainTop's jobs:
 
 - The meaning of most job parameters (sub-command `0x35`) and pass fields
   (u32 at 36, u16 at 44, 48, 50 and 54).
-- What decides how many drops a pixel gets (one or two rows, the extra rows
-  under K), and the exact mask that shares a line between two passes.
-- What pixel values 1 and 2 do.
+- The drop tables for Intensity settings other than 2, and the exact mask
+  that shares a line between two passes.
 - Colour management and halftoning: done by MainTop and its curve.
 
 ## MainTop's spool format (MRL)
@@ -171,7 +188,7 @@ File** in MainTop's print dialog writes the same format to a `.prn` file
 without printing. The file only runs to the last line with ink.
 [`native/xhgprint mrl`](../native) reads one ([`xhg/mrl.py`](../native/xhg/mrl.py)).
 
-*Verified on two spool files* (every byte of them accounted for):
+*Verified on three spool files* (every byte of them accounted for):
 
 - 4 bytes, then header records `ESC S <n> <tag>` followed by *n* bytes
   (readmrln.dll takes *n* as `(b >> 6) + (b & 0x3f)`). The header ends with
@@ -191,7 +208,7 @@ without printing. The file only runs to the last line with ink.
   - `c = 0x80`: a u16 count of empty lines (from the code, not seen in a file);
   - otherwise `c & 0x7f` planes, one per colour, each a u16 byte count and the
     data. With `c & 0x80` the data is PackBits-compressed. Trailing zero bytes
-    are left out.
+    are left out, and so are planes without ink at the end of a line.
 - `ESC S` with tag `41` ends the job.
 - Pixels have 2 bits, the first pixel in the high bits. In the file seen,
   the picture is mirrored left to right. The planes are K, C, M and Y

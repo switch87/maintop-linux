@@ -73,6 +73,12 @@ def test_lines_of_every_kind():
     assert got[2:] == [None, None, None]
 
 
+def test_planes_left_out_at_the_end_are_empty():
+    # MainTop leaves out trailing planes without ink (seen in a photo job of 07/12)
+    got = mrl.MrlFile(header() + line([b"\x05"]) + esc_s(0x41)).lines()
+    assert got == [[b"\x05" + b"\0" * 9, b"\0" * 10]]
+
+
 def test_print_to_file_has_no_prefix():
     # MainTop's "Print to File" writes the same format without the 4 bytes of the spool file
     f = mrl.MrlFile(header()[4:] + line([b"\x01"]) + esc_s(0x41))

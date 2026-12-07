@@ -2,10 +2,11 @@
 # Copyright (C) 2026 Gert Pellin
 """Turn a MainTop spool file (MRL) into a job for the board - EXPERIMENTAL.
 
-Everything here follows what was traced on a real print on 2026-12-07
+Everything here follows what was traced on real prints on 2026-12-07
 (docs/protocol.md, "From pixels to drops"), so only that case is supported:
-360 x 720 dpi, four planes K C M Y, pixel value 3, and the XP600 head of the
-recorded printer (rows K Y M M C C, 180 nozzles 4 lines apart).
+360 x 720 dpi, four planes K C M Y, the XP600 head of the recorded printer
+(rows K Y M M C C, 180 nozzles 4 lines apart), and what MainTop does with its
+Intensity setting at 2.
 
 - Nozzle n of pass q prints line 107*q - 716 + 4*n of the picture. Passes that
   would print nothing are left out; a pass without data and a longer paper
@@ -13,11 +14,13 @@ recorded printer (rows K Y M M C C, 180 nozzles 4 lines apart).
 - A line under two passes is shared between them: the later pass prints a
   share of nozzle/72 of its pixels, chosen by a fixed pseudo-random pattern
   (MainTop's own pattern is not known; this one only has the same ramp).
-- Each pixel becomes two records (720 dpi columns). Passes alternate left to
-  right and right to left.
-- rich_black=True does what MainTop did on 07/12: a K pixel also fires Y and
-  one of the two M and C rows. A C or M pixel always fires both rows of its
-  colour.
+- Each pixel has two places per row (two records, 720 dpi columns). K and Y
+  have one row: value 1 fires one of the two places, 2 and 3 both. C and M
+  have two rows, so four places: value 1 fires one, value 2 two (one row, or
+  one column in each row), value 3 all four. Where a choice is made, it is
+  pseudo-random. Passes alternate left to right and right to left.
+- rich_black=True does what MainTop does: under K = 3, C, M and Y become at
+  least 2 (value | 2).
 """
 import random
 import struct
@@ -47,17 +50,18 @@ class ConvertError(ValueError):
     pass
 
 
-def _pixel_tables():
-    expand, bad = [], bytearray(256)
-    for v in range(256):
-        px = [(v >> s) & 3 for s in (6, 4, 2, 0)]
-        expand.append(bytes(1 if p == 3 else 0 for p in px for _ in (0, 1)))
-        bad[v] = any(p in (1, 2) for p in px)
-    return expand, bytes(bad)
+def _level_tables():
+    """For value 1, 2 and 3: MRL byte -> 8 bytes, 1 at both columns of each pixel with that value."""
+    out = []
+    for level in (1, 2, 3):
+        out.append([bytes(1 if (v >> s) & 3 == level else 0 for s in (6, 4, 2, 0) for _ in (0, 1))
+                    for v in range(256)])
+    return out
 
 
-EXPAND, BAD = _pixel_tables()     # MRL byte -> 8 bytes of 0/1 (720 dpi); bytes with value 1 or 2
-PARITY = bytes(v & 1 for v in range(256))
+LEVELS = _level_tables()
+PICK = [bytes(1 if v & 3 == k else 0 for v in range(256)) for k in range(4)]
+SALT = (11, 14, 13, 12)           # per plane K C M Y, for the choices of value 1 and 2
 _below = {}
 
 
@@ -96,9 +100,10 @@ def _later720(y, nozzle, length):
     return int.from_bytes(seq.translate(_below_table(_share(nozzle))), "little")
 
 
-def _choice720(y, salt, length):
+def _picks(y, salt, length):
+    """Four masks that split the pixels of line y pseudo-randomly into four groups."""
     seq = _cyclic(NOISE2, 2 * ((y * 7919 + salt * 4099) % NOISE_LEN), length)
-    return int.from_bytes(seq.translate(PARITY), "little")
+    return [int.from_bytes(seq.translate(t), "little") for t in PICK]
 
 
 def pass_command(number, size, feed, start, ink_end, next_start, direction):
@@ -124,11 +129,14 @@ def _job_commands(mrl, job_id):
 
 
 class _Lines:
-    """The picture line by line as four ints (K C M Y), one byte of 0/1 per 720 dpi column."""
+    """The picture line by line: per plane (K C M Y) three ints, the pixels with value 1, 2
+    and 3, as one byte of 0/1 per 720 dpi column."""
 
     def __init__(self, mrl):
         self.lines = mrl.lines()
         self.length = 8 * mrl.bytes_per_plane
+        self.first = int.from_bytes(b"\x01\x00" * (self.length // 2), "little")   # first column of each pixel
+        self.second = self.first << 8
         self.cache = {}
 
     def __len__(self):
@@ -138,12 +146,20 @@ class _Lines:
         if y not in self.cache:
             planes, out = self.lines[y], None
             if planes is not None and any(p.strip(b"\0") for p in planes):
-                if any(b"\x01" in p.translate(BAD) for p in planes):
-                    raise ConvertError(f"line {y}: pixel values 1 and 2 are not understood yet")
-                out = tuple(int.from_bytes(b"".join(map(EXPAND.__getitem__, p)), "little")
-                            for p in planes)
+                out = tuple(tuple(int.from_bytes(b"".join(map(table.__getitem__, p)), "little")
+                                  for table in LEVELS) for p in planes)
             self.cache[y] = out
         return self.cache[y]
+
+    def fire(self, levels, y, salt, rows):
+        """The row ints of one plane: one for K and Y, two (first row, second row) for C and M."""
+        l1, l2, l3 = levels
+        s0, s1, s2, s3 = _picks(y, salt, self.length) if l1 or l2 else (0, 0, 0, 0)
+        a, b = self.first, self.second
+        if rows == 1:
+            return (l2 | l3 | (l1 & (((s0 | s2) & a) | ((s1 | s3) & b))),)
+        return (l3 | (l1 & ((s0 & a) | (s1 & b))) | (l2 & (s0 | (s2 & a) | (s3 & b))),
+                l3 | (l1 & ((s2 & a) | (s3 & b))) | (l2 & (s1 | (s2 & b) | (s3 & a))))
 
     def forget_before(self, y):
         for k in [k for k in self.cache if k < y]:
@@ -165,15 +181,19 @@ def _rows(lines, q, rich_black):
             mask = _later720(y, both[1][1], lines.length)
             if q == both[0][0]:
                 mask = ~mask
-            ink = tuple(v & mask for v in ink)
-        k, c, m, yy = ink
-        if not (k or c or m or yy):
+            ink = tuple(tuple(v & mask for v in plane) for plane in ink)
+        if not any(v for plane in ink for v in plane):
             continue
-        if rich_black and k:
-            cm, cc = _choice720(y, 1, lines.length), _choice720(y, 2, lines.length)
-            out[n] = (c | (k & ~cc), c | (k & cc), m | (k & ~cm), m | (k & cm), yy | k, k)
-        else:
-            out[n] = (c, c, m, m, yy, k)
+        full_black = ink[0][2]
+        if rich_black and full_black:
+            lifted = [ink[0]]
+            for l1, l2, l3 in ink[1:]:            # value | 2 under K = 3
+                l3 |= l1 & full_black
+                lifted.append((l1 & ~full_black, (l2 | full_black) & ~l3, l3))
+            ink = lifted
+        (k,), (c1, c0), (m1, m0), (yy,) = (lines.fire(levels, y, SALT[p], len(ROWS[p]))
+                                           for p, levels in enumerate(ink))
+        out[n] = (c0, c1, m0, m1, yy, k)
     return out
 
 
@@ -192,7 +212,7 @@ def _place(rows, direction, length):
         records = 4 * (-(-(hi + 1) // 4)) - 4 * start
     else:
         start, ink_end = -(-hi // 4), (lo + 2) // 4
-        records = 4 * start - 4 * (lo // 4)
+        records = 4 * (-(-(4 * start - lo + 1) // 4))       # record 4*start - lo must fit
     records = max(records, MIN_RECORDS)
     data = bytearray(records * NOZZLES)
     for n, row in rows.items():
