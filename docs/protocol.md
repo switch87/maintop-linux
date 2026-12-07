@@ -155,7 +155,7 @@ passes by 2 records (one pixel); see **Start** below.
 gives the same number of drops per colour on the same pixels as MainTop's
 job (for the photo: all but 2 of 840,000 pixels and colours), apart from the pixels that
 MainTop shifts. It places its data exactly at the start position. Printed
-on 2026-12-07, the converted test design looked the same as MainTop's print.
+on 2026-12-07, both converted jobs looked the same as MainTop's prints.
 Other details it copies from MainTop's jobs:
 
 - Passes that would print nothing are left out. One pass without data and

@@ -1,10 +1,10 @@
 # Native Linux sender (experimental)
 
 > **Status:** rebuilds every recorded job byte for byte offline. On
-> 2026-12-07 it printed a recorded alignment pattern, and a small test job
-> converted from a MainTop spool file, which looked the same as MainTop's
-> own print of it (two tests, one printer, 360×720 dpi only). Keep using
-> MainTop in Wine for real work.
+> 2026-12-07 it printed a recorded alignment pattern, and two small jobs
+> converted from MainTop spool files (a test design and a photo), which
+> looked the same as MainTop's own prints of them (three tests, one
+> printer, 360×720 dpi only). Keep using MainTop in Wine for real work.
 
 `xhgprint` talks to the board directly through libusb, without Wine. It
 sends job files, building every packet itself (sequence numbers, checksums,
@@ -14,8 +14,8 @@ flow control). A job file comes from one of two places:
   [Reading a capture](../docs/troubleshooting.md#reading-a-capture));
 - `xhgprint convert`, which makes the print data itself from a spool file
   that MainTop wrote with **Print to File**. MainTop is then only used as the
-  RIP. Printed once (a test design of 88 × 7 mm), and checked offline
-  against MainTop's own jobs for that design and a photo.
+  RIP. Printed twice (a test design of 88 × 7 mm and a photo of
+  40 × 46 mm), and checked offline against MainTop's own jobs for both.
 
 It needs only Python 3 and libusb-1.0 (Wine already depends on it). It never
 touches the Wine prefix, MainTop or `ezusbwine`.
