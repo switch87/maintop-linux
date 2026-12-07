@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from xhg import chart, jobfile             # noqa: E402
+from xhg import chart, cupsfilter, jobfile   # noqa: E402
 from xhg import protocol as P              # noqa: E402
 from xhg.convert import convert            # noqa: E402
 from test_convert import image, random_pixels   # noqa: E402
@@ -30,3 +30,68 @@ def test_stream_round_trip():
     f.seek(0)
     got = [(j.setup, j.prepare, j.start, list(j.passes), j.end, j.source) for j in jobfile.read_stream(f)]
     assert got == [(x.setup, x.prepare, x.start, x.passes, x.end, x.source) for x in (a, b)]
+
+
+SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10">'
+       '<rect x="0" y="0" width="10" height="10" fill="#000"/></svg>')
+tools = pytest.mark.skipif(not all(shutil.which(t) for t in ("rsvg-convert", "pdftoppm", "pdfinfo")),
+                           reason="needs rsvg-convert, pdftoppm and pdfinfo")
+
+
+def make_pdf(tmp_path, svg):
+    (tmp_path / "a.svg").write_text(svg)
+    subprocess.run(["rsvg-convert", "-f", "pdf", "-o", str(tmp_path / "a.pdf"), str(tmp_path / "a.svg")],
+                   check=True)
+    return tmp_path / "a.pdf"
+
+
+def save_tables(folder):
+    """Colour tables in which colours up to 112 give value 3 in K."""
+    table = np.zeros((17, 17, 17, 4, 3), np.float32)
+    table[:8, :8, :8, 0, 2] = 1
+    for ydpi in (720, 1080):
+        chart.save_table(folder / f"{ydpi}.npz", table, ydpi, "test")
+    return str(folder)
+
+
+@tools
+def test_filter_turns_a_pdf_into_a_stream(tmp_path):
+    pdf, tables = make_pdf(tmp_path, SVG), save_tables(tmp_path / "colour")
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "gert", "test", "1", "Resolution=720dpi", str(pdf)],
+                         io.BytesIO(), out, err, tables=tables, environ={})
+    assert rc == 0, err.getvalue()
+    out.seek(0)
+    jobs = [(j.setup, list(j.passes)) for j in jobfile.read_stream(out)]
+    assert len(jobs) == 1 and any(d for _, d in jobs[0][1])
+    assert struct.unpack_from("<H", jobs[0][0][1], 18)[0] == 720
+
+
+@tools
+def test_filter_reads_stdin_and_the_ppd_default(tmp_path):
+    pdf, tables = make_pdf(tmp_path, SVG), save_tables(tmp_path / "colour")
+    ppd = tmp_path / "q.ppd"
+    ppd.write_text("*DefaultResolution: 720dpi\n")
+    out = io.BytesIO()
+    rc = cupsfilter.main(["xhgrip", "1", "gert", "test", "1", ""], io.BytesIO(pdf.read_bytes()), out,
+                         io.StringIO(), tables=tables, environ={"PPD": str(ppd)})
+    out.seek(0)
+    job = next(jobfile.read_stream(out))
+    assert rc == 0 and struct.unpack_from("<H", job.setup[1], 18)[0] == 720
+
+
+@tools
+def test_filter_skips_empty_pages(tmp_path):
+    empty = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm"></svg>'
+    pdf, tables = make_pdf(tmp_path, empty), save_tables(tmp_path / "colour")
+    out, err = io.BytesIO(), io.StringIO()
+    assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "", str(pdf)], io.BytesIO(), out, err,
+                           tables=tables, environ={}) == 0
+    assert out.getvalue() == b"" and "empty" in err.getvalue()
+
+
+def test_filter_needs_the_colour_table(tmp_path):
+    err = io.StringIO()
+    assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "", "x.pdf"], io.BytesIO(), io.BytesIO(), err,
+                           tables=str(tmp_path), environ={}) == 1
+    assert err.getvalue().startswith("ERROR: no colour table")

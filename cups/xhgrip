@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""CUPS filter for the XP600 (maintop-linux): PDF -> print stream. Installed by cups/install.sh."""
+import sys
+
+sys.path.insert(0, "/usr/local/lib/maintop-linux")
+from xhg.cupsfilter import main  # noqa: E402
+
+sys.exit(main(sys.argv, sys.stdin.buffer, sys.stdout.buffer, sys.stderr))
