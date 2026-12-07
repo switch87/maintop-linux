@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# Copyright (C) 2026 Gert Pellin
+"""Native Linux sender for XHG boards (USB 2408:0003) - EXPERIMENTAL.
+
+  xhgprint status                    ask the printer who it is (prints nothing)
+  xhgprint jobs CAPTURE.bin          list the print jobs in an ezusbwine capture
+  xhgprint extract CAPTURE.bin N -o JOB.xhg
+                                     save job N of a capture as a job file
+  xhgprint info JOB.xhg              show what is in a job file
+  xhgprint verify CAPTURE.bin        offline self-test: rebuild every job of the capture
+                                     and compare it byte for byte with what the vendor
+                                     software sent
+  xhgprint print JOB.xhg             send a job to the printer (asks first)
+
+This program never touches the Wine prefix, MainTop or ezusbwine. Only one program
+can use the printer at a time: close MainTop, the Print Manager and the calibration
+tool before using this one.
+"""
+import argparse
+import os
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from xhg import protocol as P                       # noqa: E402
+from xhg.capture import jobs                         # noqa: E402
+from xhg.jobfile import Job                          # noqa: E402
+from xhg.sender import Sender                        # noqa: E402
+
+
+class Replay:
+    """A fake printer that answers with the recorded replies and checks every write."""
+
+    def __init__(self, events):
+        self.events = events
+        self.pos = 0
+
+    def write(self, data):
+        if self.pos >= len(self.events) or self.events[self.pos][0] != "W":
+            raise AssertionError(f"event {self.pos}: unexpected write")
+        want = P.normalise(self.events[self.pos][1])
+        data = P.normalise(data)
+        if data != want:
+            off = next(i for i in range(min(len(data), len(want)) + 1)
+                       if i >= len(data) or i >= len(want) or data[i] != want[i])
+            raise AssertionError(f"event {self.pos}: write differs at byte {off} "
+                                 f"(len {len(data)} vs {len(want)})")
+        self.pos += 1
+
+    def read(self):
+        if self.pos >= len(self.events) or self.events[self.pos][0] != "R":
+            raise AssertionError(f"event {self.pos}: unexpected read")
+        self.pos += 1
+        return self.events[self.pos - 1][1]
+
+
+def describe(job):
+    sizes = [len(d) for _, d in job.passes]
+    return (f"{len(job.passes)} passes, {job.data_size / 1e6:.1f} MB, "
+            f"largest pass {max(sizes) / 1e6:.2f} MB, setup {len(job.setup)} queries")
+
+
+def cmd_jobs(a):
+    for i, cj in enumerate(jobs(a.capture)):
+        job = cj.job("")
+        print(f"{i:3d}  {cj.when:%Y-%m-%d %H:%M:%S}  {describe(job)}, resent {cj.resends}x")
+
+
+def cmd_extract(a):
+    for i, cj in enumerate(jobs(a.capture)):
+        if i == a.number:
+            job = cj.job(f"{os.path.basename(a.capture)} job {i} ({cj.when:%Y-%m-%d %H:%M:%S})")
+            job.save(a.output)
+            print(f"{a.output}: {describe(job)}")
+            return
+    sys.exit(f"there is no job {a.number} in {a.capture}")
+
+
+def cmd_info(a):
+    job = Job.load(a.job)
+    print(f"source:  {job.source}")
+    print(f"content: {describe(job)}")
+    for p in job.setup:
+        print(f"setup:   {p[:32].hex(' ')}")
+    print(f"prepare: {job.prepare[:32].hex(' ')}")
+    print(f"start:   {job.start[:32].hex(' ')}")
+    print(f"end:     {job.end[:32].hex(' ')}")
+    print("passes (fields after the size are not decoded yet):")
+    print("    nr     bytes    u32@32    u32@36  u16@44  u16@46  u16@48  u16@50  dir")
+    for command, data in job.passes:
+        number, size = P.pass_fields(command)
+        a, b = struct.unpack_from("<II", command, 32)
+        c, d, e, f = struct.unpack_from("<4H", command, 44)
+        print(f"  {number:4d} {size:9d} {a:9d} {b:9d} {c:7d} {d:7d} {e:7d} {f:7d} {command[56]:4d}")
+
+
+def cmd_verify(a):
+    n = bad = 0
+    for i, cj in enumerate(jobs(a.capture, keep_events=True)):
+        n += 1
+        fake = Replay(cj.events)
+        first_seq = int.from_bytes(cj.events[0][1][18:22], "little")
+        try:
+            Sender(fake, sleep=lambda s: None, seq=first_seq).run(cj.job(""))
+            if fake.pos != len(cj.events):
+                raise AssertionError(f"{len(cj.events) - fake.pos} recorded events left over")
+            print(f"job {i:3d} {cj.when:%H:%M:%S}: identical ({len(cj.events)} transfers, "
+                  f"{len(cj.order)} passes, {cj.resends} resends)")
+        except (AssertionError, P.ProtocolError) as e:
+            bad += 1
+            print(f"job {i:3d} {cj.when:%H:%M:%S}: DIFFERENT - {e}")
+    print(f"{n - bad} of {n} jobs rebuilt byte for byte")
+    sys.exit(1 if bad or not n else 0)
+
+
+def open_printer():
+    from xhg.usb import Printer, PrinterBusy, PrinterNotFound, UsbError
+    try:
+        return Printer().__enter__()
+    except (PrinterBusy, PrinterNotFound, UsbError) as e:
+        sys.exit(f"xhgprint: {e}")
+
+
+def cmd_status(a):
+    told = []
+
+    def busy(r):
+        if not told:
+            told.append(r)
+            print(f"the printer is busy (state {r.state:#04x}), probably just after a job "
+                  "or switching on; waiting up to 2 minutes...", flush=True)
+
+    printer = open_printer()
+    try:
+        s = Sender(printer)
+        for sub, args in ((0x30, bytes.fromhex("01001100")), (0x31, b""), (0x32, b""), (0x45, b"")):
+            r = s.query(P.query_payload(sub, args), timeout=120, wait_busy=busy)
+            print(f"query {sub:#04x}: state {r.state:#04x}  {r.payload[:24].hex(' ')}")
+    except (P.ProtocolError, TimeoutError) as e:
+        sys.exit(f"xhgprint: {e}")
+    finally:
+        printer.close()
+
+
+def cmd_print(a):
+    job = Job.load(a.job)
+    print(f"{a.job}: {describe(job)}")
+    print(f"source: {job.source}")
+    if not a.yes:
+        answer = input("This prints on the printer (ink and media). Continue? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes", "j", "ja"):
+            sys.exit("cancelled")
+    printer = open_printer()
+    try:
+        Sender(printer).run(job, progress=lambda i, n: print(f"\rpass {i}/{n}", end="", flush=True))
+        print("\ndone")
+    except KeyboardInterrupt:
+        print("\nstopped. The board may still wait for passes: switch the printer off and on "
+              "before using MainTop again.")
+        sys.exit(130)
+    except Exception as e:
+        print(f"\nfailed: {e}\nSwitch the printer off and on before trying again or using MainTop.")
+        sys.exit(1)
+    finally:
+        printer.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status").set_defaults(fn=cmd_status)
+    p = sub.add_parser("jobs")
+    p.add_argument("capture")
+    p.set_defaults(fn=cmd_jobs)
+    p = sub.add_parser("extract")
+    p.add_argument("capture")
+    p.add_argument("number", type=int)
+    p.add_argument("-o", "--output", required=True)
+    p.set_defaults(fn=cmd_extract)
+    p = sub.add_parser("info")
+    p.add_argument("job")
+    p.set_defaults(fn=cmd_info)
+    p = sub.add_parser("verify")
+    p.add_argument("capture")
+    p.set_defaults(fn=cmd_verify)
+    p = sub.add_parser("print")
+    p.add_argument("job")
+    p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.set_defaults(fn=cmd_print)
+    a = ap.parse_args()
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()

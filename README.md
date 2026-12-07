@@ -27,16 +27,20 @@ Tested on one printer so far:
 | Software | MainTop 5.3c0 (DTP 5.3B2 PRO), curve F1901 XP1H-C8 ECO 1.0.23, calibration tool 1.0.17 |
 | Linux | Gentoo, kernel 6.18, Wine 11.0 (vanilla), 64-bit prefix |
 
-What works, so far tested without print head and ink:
+What works:
 
 - The calibration tool goes **ON LINE** and reads all board parameters.
-- A nozzle check sends its print data without errors.
-- A MainTop job (20 MB of raster data) goes through the Print Manager to the
-  printer without errors. The carriage moves and the media feeds.
+- **Printing with ink:** on the first day of real use, 9 MainTop jobs (up to
+  73 passes and 168 MB of USB traffic each) and 11 nozzle checks and
+  calibration prints went through without a single USB error.
 
-Not tested yet: printing with ink, head cleaning, and the calibration
-patterns on real media. The [Raspberry Pi print server](docs/print-server.md)
-is experimental and has not been tested yet.
+Experimental:
+
+- The [native sender](native) talks to the board without Wine. It can only
+  resend jobs that were recorded from the vendor software; its first test
+  print, a calibration pattern, came out right.
+- The [Raspberry Pi print server](docs/print-server.md) has not been tested
+  on a printer yet.
 
 If you have a printer with a different board or curve, please report whether
 it works (see [Reporting problems](#reporting-problems)).
@@ -50,6 +54,7 @@ it works (see [Reporting problems](#reporting-problems)).
 | [`udev/`](udev) | udev rule that gives your user access to the printer |
 | [`printserver/`](printserver) | Optional: share the printer from a Raspberry Pi over the network (USB/IP) |
 | [`tools/ezcap.py`](tools/ezcap.py) | Reads the USB captures the driver writes |
+| [`native/`](native) | Experimental: a native Linux sender without Wine (replays recorded jobs) |
 | [`docs/`](docs) | Tutorial and background |
 
 **Not included:** MainTop, the printer curves, the calibration tool or any
