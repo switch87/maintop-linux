@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""CUPS backend xhg:// for the XP600 (maintop-linux). Installed by cups/install.sh."""
+import sys
+
+sys.path.insert(0, "/usr/local/lib/maintop-linux")
+from xhg.cupsbackend import main  # noqa: E402
+
+sys.exit(main(sys.argv, sys.stdin.buffer, sys.stdout, sys.stderr))

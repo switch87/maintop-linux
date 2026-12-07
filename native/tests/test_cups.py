@@ -14,11 +14,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from xhg import chart, cupsfilter, jobfile   # noqa: E402
+from xhg import chart, cupsbackend, cupsfilter, jobfile, usb   # noqa: E402
 from xhg import protocol as P              # noqa: E402
 from xhg.convert import convert            # noqa: E402
 from test_convert import image, random_pixels   # noqa: E402
-from test_protocol import small_job        # noqa: E402
+from test_protocol import FakeBoard, small_job   # noqa: E402
 
 
 def test_stream_round_trip():
@@ -95,3 +95,38 @@ def test_filter_needs_the_colour_table(tmp_path):
     assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "", "x.pdf"], io.BytesIO(), io.BytesIO(), err,
                            tables=str(tmp_path), environ={}) == 1
     assert err.getvalue().startswith("ERROR: no colour table")
+
+
+class Board(FakeBoard):
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_backend_reports_the_printer_only_when_it_is_there():
+    out = io.StringIO()
+    assert cupsbackend.main(["xhg"], None, out, io.StringIO(), find=lambda: None) == 0
+    assert out.getvalue() == ""
+    cupsbackend.main(["xhg"], None, out, io.StringIO(), find=lambda: (1, 2, "/sys/x"))
+    assert out.getvalue().startswith("direct xhg://XP600 ")
+
+
+def test_backend_sends_the_stream():
+    f = io.BytesIO()
+    jobfile.write_stream(small_job(), f)
+    f.seek(0)
+    board = Board()
+    rc = cupsbackend.main(["xhg", "1", "u", "t", "1", ""], f, io.StringIO(), io.StringIO(),
+                          open_printer=lambda: board)
+    ops = [struct.unpack_from("<H", w, 32)[0] for w in board.writes if w.startswith(P.MAGIC + P.TAG_CMD)]
+    assert rc == 0 and board.closed and ops[-1] == P.OP_END
+
+
+def test_backend_waits_while_the_printer_is_busy():
+    def busy():
+        raise usb.PrinterBusy("MainTop has the printer open")
+    err = io.StringIO()
+    assert cupsbackend.main(["xhg", "1", "u", "t", "1", ""], io.BytesIO(), io.StringIO(), err,
+                            open_printer=busy) == cupsbackend.RETRY
+    assert "MainTop" in err.getvalue()
