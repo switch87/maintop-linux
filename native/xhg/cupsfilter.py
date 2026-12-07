@@ -2,11 +2,12 @@
 # Copyright (C) 2026 Gert Pellin
 """CUPS filter xhgrip: PDF -> print stream for the XP600 (see jobfile.write_stream).
 
-Arguments as for every CUPS filter: job user title copies options [file]. Each page is
-rasterised at its own size with the colour table in /etc/maintop-linux/colour and
-written as one job, pass by pass, so the backend can print while the next passes are
-made. Options (from the job, or the queue's PPD): Resolution (720dpi, 1080dpi),
-XHGDeepBlack, XHGRichBlack.
+Arguments as for every CUPS filter: job user title copies options [file]. The input is
+the PDF that CUPS prepared (application/vnd.cups-pdf: page size, page ranges and copies
+already applied, so copies is not used here). Each page is rasterised at its own size
+with the colour table in /etc/maintop-linux/colour and written as one job, pass by
+pass, so the backend can print while the next passes are made. Options (from the job,
+or the queue's PPD): Resolution (720dpi, 1080dpi), XHGDeepBlack, XHGRichBlack.
 """
 import itertools
 import os
@@ -83,22 +84,21 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         if not pages:
             stderr.write("ERROR: the job is not a readable PDF\n")
             return 1
-        for _ in range(max(1, int(argv[4] or 1))):
-            for page in range(1, pages + 1):
-                stderr.write(f"INFO: rasterising page {page} of {pages}\n")
-                stderr.flush()
-                src = sources.PdfSource(pdf, ydpi, None, page)
+        for page in range(1, pages + 1):
+            stderr.write(f"INFO: rasterising page {page} of {pages}\n")
+            stderr.flush()
+            src = sources.PdfSource(pdf, ydpi, None, page)
+            try:
+                raster = rip.StreamRaster(src, table, ydpi, deep_black=deep)
+                job = stream(raster, rich_black=rich, source=f"{argv[3]} page {page}")
+                passes = iter(job.passes)
                 try:
-                    raster = rip.StreamRaster(src, table, ydpi, deep_black=deep)
-                    job = stream(raster, rich_black=rich, source=f"{argv[3]} page {page}")
-                    passes = iter(job.passes)
-                    try:
-                        first = next(passes)
-                    except ConvertError:
-                        stderr.write(f"INFO: page {page} is empty\n")
-                        continue
-                    job.passes = itertools.chain([first], passes)
-                    write_stream(job, stdout)
-                finally:
-                    src.close()
+                    first = next(passes)
+                except ConvertError:
+                    stderr.write(f"INFO: page {page} is empty\n")
+                    continue
+                job.passes = itertools.chain([first], passes)
+                write_stream(job, stdout)
+            finally:
+                src.close()
     return 0

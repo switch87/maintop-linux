@@ -102,6 +102,30 @@ def test_stream_raster_gives_the_same_lines():
     assert (s.to_raster().data == whole.data).all()
 
 
+class CountingSource(sources.ArraySource):
+    """An array source that counts which bands are asked of it."""
+
+    def __init__(self, rgb):
+        super().__init__(rgb)
+        self.asked = []
+
+    def strip(self, y0, lines):
+        self.asked.append(y0)
+        return super().strip(y0, lines)
+
+
+def test_stream_raster_makes_each_band_once():
+    # convert reads every pass's lines over a window of about 720 (or 1080) lines, and each
+    # pass a different set of lines in that window: no band may be made twice
+    from xhg.convert import stream
+    for ydpi in (720, 1080):
+        rgb = np.full((3000, 20, 3), 255, np.uint8)
+        rgb[::7, 5] = 0
+        source = CountingSource(rgb)
+        list(stream(rip.StreamRaster(source, random_table(), ydpi, THRESHOLDS)).passes)
+        assert sorted(source.asked) == list(range(0, 3000, rip.BAND))
+
+
 @pytest.mark.skipif(not os.environ.get("XHG_RIP_CHECK"),
                     reason="set XHG_RIP_CHECK=IMAGE:WIDTH_MM:SPOOL.mrl:TABLE.npz (MainTop's raster of IMAGE)")
 def test_ink_like_maintop():

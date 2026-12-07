@@ -21,8 +21,8 @@
 *LandscapeOrientation: Plus90
 *TTRasterizer: Type42
 *cupsVersion: 2.4
-*cupsManualCopies: False
-*cupsFilter2: "application/pdf application/vnd.xhg-stream 0 xhgrip"
+*cupsManualCopies: True
+*cupsFilter2: "application/vnd.cups-pdf application/vnd.xhg-stream 0 xhgrip"
 
 *OpenUI *PageSize/Media Size: PickOne
 *OrderDependency: 10 AnySetup *PageSize

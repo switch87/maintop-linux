@@ -62,8 +62,11 @@ def raster_block(rgb, y0, table, thresholds, deep_black=None):
     """(lines, width, 3) RGB starting at picture line y0 -> (4, lines, bytes) packed values."""
     lines, width = rgb.shape[:2]
     data = np.zeros((4, lines, (width * 2 + 7) // 8), np.uint8)
+    white_is_blank = not table[-1, -1, -1].any()
     for y in range(0, lines, STRIP):
         part = rgb[y:y + STRIP]
+        if white_is_blank and (part == 255).all():
+            continue                                    # white paper: nothing to compute
         shares = lookup(part, table)
         if deep_black is not None:
             shares[part.max(axis=-1) <= deep_black, 0] = (0, 0, 1)    # K: value 3
@@ -81,16 +84,20 @@ def rip(rgb, table, ydpi, thresholds=None, deep_black=None):
 
 
 class StreamRaster:
-    """A raster made band by band from a source while convert() reads its lines in order."""
+    """A raster made band by band from a source while convert() reads its lines.
+
+    convert() reads each pass's lines over a window of up to 1080 lines and goes back for
+    the next pass, so the last KEEP bands stay; older bands are never asked again."""
     xdpi = 360
     colours = 4
+    KEEP = 4
 
     def __init__(self, source, table, ydpi, thresholds=None, deep_black=None):
         self.source, self.table, self.ydpi, self.deep_black = source, table, ydpi, deep_black
         self.thresholds = bluenoise.matrix() if thresholds is None else thresholds
         self.width, self.height = source.width, source.height
         self.bytes_per_plane = (self.width * 2 + 7) // 8
-        self._band = None
+        self._bands = {}
 
     def _block(self, y0):
         rgb = self.source.strip(y0, min(BAND, self.height - y0))
@@ -98,9 +105,11 @@ class StreamRaster:
 
     def line(self, y):
         y0 = y // BAND * BAND
-        if self._band is None or self._band[0] != y0:
-            self._band = (y0, self._block(y0))
-        data = self._band[1][:, y - y0]
+        if y0 not in self._bands:
+            if len(self._bands) >= self.KEEP:
+                del self._bands[min(self._bands)]
+            self._bands[y0] = self._block(y0)
+        data = self._bands[y0][:, y - y0]
         planes = [data[c].tobytes() for c in range(self.colours)]
         return planes if any(p.strip(b"\0") for p in planes) else None
 

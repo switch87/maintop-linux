@@ -10,6 +10,17 @@ LIB=/usr/local/lib/maintop-linux
 ETC=/etc/maintop-linux
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SERVERBIN=$(cups-config --serverbin)
+MIME="$(cups-config --datadir)/mime"
+
+restart_cups() {        # CUPS reads MIME types only when it starts
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active -q cups; then
+        systemctl restart cups
+    elif command -v rc-service >/dev/null 2>&1; then
+        rc-service cupsd restart
+    else
+        echo "restart CUPS yourself so it reads $MIME/maintop-linux.types" >&2
+    fi
+}
 
 if [ "$(id -u)" != 0 ]; then
     echo "run as root: sudo $0 ${1:-}" >&2
@@ -18,8 +29,9 @@ fi
 
 if [ "${1:-}" = "--uninstall" ]; then
     lpadmin -x "$QUEUE" 2>/dev/null || true
-    rm -f "$SERVERBIN/filter/xhgrip" "$SERVERBIN/backend/xhg"
+    rm -f "$SERVERBIN/filter/xhgrip" "$SERVERBIN/backend/xhg" "$MIME/maintop-linux.types"
     rm -rf "$LIB"
+    restart_cups
     echo "removed the queue $QUEUE, the filter, the backend and $LIB"
     echo "kept the colour tables in $ETC (remove them yourself if you no longer need them)"
     exit 0
@@ -38,6 +50,8 @@ for f in "$REPO"/native/xhg/*.py; do
 done
 install -m 755 "$REPO/cups/xhgrip" "$SERVERBIN/filter/xhgrip"
 install -m 700 "$REPO/cups/xhg" "$SERVERBIN/backend/xhg"     # as root, like CUPS's own usb backend
+install -m 644 "$REPO/cups/maintop-linux.types" "$MIME/maintop-linux.types"
+restart_cups
 for t in 720 1080; do
     if [ -f "$TABLES/$t.npz" ]; then
         install -m 644 "$TABLES/$t.npz" "$ETC/colour/$t.npz"

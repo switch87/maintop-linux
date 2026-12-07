@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# MIME type of the print stream that the xhgrip filter writes and the xhg backend reads
+# (maintop-linux). Installed by cups/install.sh into CUPS's mime folder.
+application/vnd.xhg-stream
