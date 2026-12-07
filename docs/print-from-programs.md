@@ -35,6 +35,8 @@ size up to 1800 mm wide); the picture is printed from the top left corner,
 and white space at the top is fed through without printing. Options:
 
 - **Resolution:** 360 × 720 or 360 × 1080 dpi (default).
+- **Ink amount (MainTop Intensity):** 1 (most ink) to 5 (least ink), 2 as
+  in MainTop. Choose 4 or 5 for paper that cannot take much ink.
 - **Deep black:** full black ink for very dark colours (textile; more ink).
 - **C, M and Y under full black:** as MainTop does (on by default).
 

@@ -8,7 +8,7 @@ already applied, so copies is not used here). Each page is rasterised at its own
 with the colour table in /etc/maintop-linux/colour and written as one job, pass by
 pass, so the backend can print while the next passes are made. Options (from the job,
 or the queue's PPD): Resolution (720dpi, 1080dpi), XHGIntensity (MainTop's Intensity:
-0 darkest .. 5 lightest, default 2), XHGDeepBlack, XHGRichBlack.
+1 most ink .. 5 least ink, default 2), XHGDeepBlack, XHGRichBlack.
 """
 import itertools
 import os

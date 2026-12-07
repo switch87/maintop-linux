@@ -69,9 +69,9 @@ native/xhgprint convert job.prn -o job.xhg
 [From pixels to drops](../docs/protocol.md#from-pixels-to-drops). To get the
 spool file, print from MainTop DTP with **Print to File** (Print →
 Properties: v360x720 or v360x1080, Auto-set Paper). Only 360×720 and
-360×1080 dpi with 4 colours are supported, and the drops per pixel are what
-MainTop sends with Intensity at 2, because those are the cases traced on
-real prints. For the three traced prints (a test design and a photo at
+360×1080 dpi with 4 colours are supported, because those are the cases
+traced on real prints; the drops per pixel value are the same at every
+Intensity setting. For the three traced prints (a test design and a photo at
 720 dpi, the photo at 1080 dpi), the converted job gives the same number of
 drops per colour and line as MainTop's own job, and printed, it looks the
 same. Where MainTop makes a pseudo-random choice
@@ -84,9 +84,10 @@ and Y that MainTop adds under full black.
 `rip` turns a PDF, SVG, PNG, JPEG or TIFF into a job file without MainTop,
 and `go` prints it straight away; both use MainTop's colours. They need
 numpy and Pillow, poppler (`pdfinfo`, `pdftoppm`) for PDF, librsvg
-(`rsvg-convert`) for SVG, and a colour table per
-resolution. You make the tables once with MainTop; nothing is printed and no
-ink is used:
+(`rsvg-convert`) for SVG, and a colour table per resolution and Intensity
+(MainTop's Intensity changes how much ink the raster asks for: 1 is the most,
+5 the least, 2 is MainTop's default). You make the tables once with MainTop;
+nothing is printed and no ink is used:
 
 1. Write the colour chart. MainTop 5.3 cannot read it as PNG, so use BMP:
 
@@ -97,24 +98,22 @@ ink is used:
 2. In MainTop DTP: File → New, page 170 × 175 mm with Spacing 0 on all four
    sides. File → Import Picture: the chart (through drive `Z:`), Paper
    Adjust **Designate Width** 162.56 mm. Print → Properties: **v360x720**,
-   Auto-set Paper, OK. Check that the print dialog says 100 % and
-   162.56 mm wide, then **Print to File**, for example
-   `C:\MainTop\TEST\chart_v360x720.prn`. Do the same with **v360x1080**.
-   Properties → OK changes MainTop's printer settings, so set your own
-   resolution back afterwards.
-3. Measure both files. The tables go to `~/.local/share/maintop-linux/colour/`:
+   Auto-set Paper, Intensity **2**, OK. Check that the print dialog says
+   100 % and 162.56 mm wide, then **Print to File**, for example
+   `C:\MainTop\TEST\chart_v360x720_i2.prn`. Do the same for every
+   Intensity you want (1 to 5) and with **v360x1080**. Properties → OK
+   changes MainTop's printer settings, so set your own back afterwards.
+3. Measure each file, with the Intensity it was made at. The tables go to
+   `~/.local/share/maintop-linux/colour/` as `720-i2.npz` and so on:
 
    ```bash
-   native/xhgprint measure ~/.local/share/wineprefixes/maintop/drive_c/MainTop/TEST/chart_v360x720.prn
-   ```
-
-   ```bash
-   native/xhgprint measure ~/.local/share/wineprefixes/maintop/drive_c/MainTop/TEST/chart_v360x1080.prn
+   native/xhgprint measure ~/.local/share/wineprefixes/maintop/drive_c/MainTop/TEST/chart_v360x720_i2.prn --intensity 2
    ```
 
 The tables are measured from MainTop and its curve: keep them to yourself.
-MainTop's raster does not depend on the Intensity setting (that is applied
-when the job is converted), so the tables do not either.
+`rip` and `go` take `--intensity N` (default 2) to pick one. On
+2026-12-07 a small photo ripped at Intensity 1, 3, 4 and 5 matched
+MainTop's own raster of it within 5 % per 1 mm block at each setting.
 
 ```bash
 native/xhgprint go design.svg --dpi 1080

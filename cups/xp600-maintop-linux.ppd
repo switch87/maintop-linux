@@ -87,8 +87,7 @@
 *OpenUI *XHGIntensity/Ink amount (MainTop Intensity): PickOne
 *OrderDependency: 25 AnySetup *XHGIntensity
 *DefaultXHGIntensity: 2
-*XHGIntensity 0/0 (most ink): ""
-*XHGIntensity 1/1: ""
+*XHGIntensity 1/1 (most ink): ""
 *XHGIntensity 2/2 (MainTop default): ""
 *XHGIntensity 3/3: ""
 *XHGIntensity 4/4: ""

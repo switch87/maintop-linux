@@ -35,7 +35,8 @@ object with the interface of `xhg.mrl.MrlFile`: `width`, `height`, `xdpi`,
 MainTop's raster does not depend on the Intensity setting: that is applied
 after rasterising, by the driver, and `convert` already does it. So the
 colour table depends only on MainTop's colour handling and the vertical
-resolution.
+resolution. *(Corrected later the same day: Intensity does change the
+raster, so there is a colour table per Intensity; see docs/protocol.md.)*
 
 ## Design
 

@@ -138,7 +138,8 @@ passes by 2 records (one pixel); see **Start** below.
   none, close to linearly. The choice per pixel looks pseudo-random.
 - **Colours.** The four planes of the spool file are K, C, M and Y. A pixel
   has two places per row of its colour: its two records. K and Y have one
-  row each, C and M two, so four places. With Intensity at 2:
+  row each, C and M two, so four places. At every Intensity setting
+  (checked at 1, 2, 3, 4 and 5):
 
   | value | K, Y | C, M |
   |---|---|---|
@@ -149,10 +150,13 @@ passes by 2 records (one pixel); see **Start** below.
   Under a K pixel with value 3, C, M and Y get at least value 2 (MainTop
   takes value | 2). Which place or pattern a pixel gets looks pseudo-random.
 - **Intensity.** The Intensity setting in MainTop's printer properties
-  changes how many drops a value gets, after rasterising: the spool file
-  stays the same. The capture from 03/12 of the test design was made with
-  another setting and has fewer drops on the same pixels. The tables for
-  other settings are not known yet.
+  (a number with steps of 0.01, default 2, higher is lighter) changes the
+  raster itself: the spool file of the same picture has fewer and lower
+  values at a higher setting, and the drops per value stay as in the table
+  above. Small photos printed on 2026-12-07 at Intensity 1, 3, 4 and 5 had
+  9.3, 5.6, 4.5 and 3.7 drops per inked pixel (7.4 at 2); 0 gives the same
+  raster as 1. The capture from 03/12 of the test design was made at a
+  lighter setting: it has fewer drops on the same picture.
 
 [`native/xhgprint convert`](../native) makes print data with these rules
 ([`xhg/convert.py`](../native/xhg/convert.py)). For all three jobs above
@@ -185,8 +189,7 @@ Other details it copies from MainTop's jobs:
   (u16 at 44, 52 and 54).
 - Other resolutions. A recorded job at 360×540 dpi used other feeds and
   step counts that do not follow the rule above.
-- The drop tables for Intensity settings other than 2, and the exact mask
-  that shares a line between two passes.
+- The exact mask that shares a line between two passes.
 - Colour management and halftoning: done by MainTop and its curve.
 
 ## MainTop's spool format (MRL)

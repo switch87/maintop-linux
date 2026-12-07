@@ -297,7 +297,7 @@ def _rip_arguments(p):
     p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
     p.add_argument("--page", type=int, default=1, help="page of a PDF (default 1)")
     p.add_argument("--intensity", type=float, default=2,
-                   help="MainTop's Intensity: 0 darkest .. 5 lightest (default 2); needs its colour table")
+                   help="MainTop's Intensity: 1 (most ink) .. 5 (least ink), default 2; needs its colour table")
     p.add_argument("--table", help="colour table (default: the one for --dpi and --intensity)")
     p.add_argument("--deep-black", type=int, nargs="?", const=64, metavar="N",
                    help="full black ink where R, G and B are all at most N (default 64)")
