@@ -63,3 +63,13 @@ def test_window_reports_errors(monkeypatch):
     w.refresh()
     assert w.status.text() == "the printer is in use by MainTop"
     assert w.button.isEnabled()
+
+
+def test_window_shows_named_values(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    media = board.Field("media", "PRINT MEDIA:", "Paper", 0x31, 16, "<B", choices=("DYE", "ECO", "Photo"))
+    payload = bytearray(PAYLOAD)
+    payload[16] = 2
+    w = MainWindow(lambda: {0x31: bytes(payload)}, run=now, fields=(media,))
+    w.refresh()
+    assert texts(w.tabs.widget(2)) == ["Photo"]

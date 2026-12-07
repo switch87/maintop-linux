@@ -43,7 +43,7 @@ little-endian):
 
 | opcode | meaning |
 |---|---|
-| 1 | query or setting; the sub-command is the byte at payload offset 6: `0x30` hello (on connect), `0x31`, `0x32`, `0x45` queries, `0x35` job parameters (probably width, resolutions, bits per pixel, number of colours), `0x46`/`0x47` settings written by the calibration tool. `0x47` writes one byte at payload offset 8; the answer to `0x31` reports it back at payload offset 20 (it moved from 22 to 21 while the bidirectional alignment was being calibrated, so probably that value) |
+| 1 | query or setting; the sub-command is the byte at payload offset 6: `0x30` hello (on connect), `0x31`, `0x32`, `0x45` queries, `0x35` job parameters (probably width, resolutions, bits per pixel, number of colours), `0x46`/`0x47` settings written by the calibration tool. `0x47` writes one byte at payload offset 8; the answer to `0x31` reports it back at payload offset 20 (it moved from 22 to 21 while the bidirectional alignment was being calibrated: it is BI-DIR at SPEED HIGH). What the answers to `0x30`, `0x31`, `0x32` and `0x43` hold: [Board parameters](board-parameters.md) |
 | 2 | prepare; contains a value that counts seconds, probably a job id |
 | 3 | start |
 | 4 | pass: announces a pass and its byte count; the print data follows |

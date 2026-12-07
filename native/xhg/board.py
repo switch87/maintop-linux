@@ -25,16 +25,52 @@ class Field:
     fmt: str = "<H"
     unit: str = ""
     scale: float = 1.0  # shown value = raw value * scale
+    choices: tuple = ()  # names of the values 0, 1, 2, ... as the vendor tool shows them
 
     def value(self, blocks):
         payload = blocks.get(self.sub)
         if payload is None or self.offset + struct.calcsize(self.fmt) > len(payload):
             return None
         raw = struct.unpack_from(self.fmt, payload, self.offset)[0]
+        if 0 <= raw < len(self.choices):
+            return self.choices[raw]
         return raw * self.scale if self.scale != 1 else raw
 
 
-FIELDS = ()             # filled in task 7 from docs/board-parameters.md
+MEDIA = ("DYE", "ECO", "Photo", "Film", "PVC", "Others")
+PASSES = (2, 3, 4, 6, 8)
+
+
+def _coefficients():
+    """VERTI-AXIS COEFFICIENT per PRINT MEDIA and PASS NUM (answer to 0x30, from offset 18)."""
+    yield Field("step_1pass", "COEFFICIENT 1PASS:", "Paper", 0x30, 18)
+    for m, media in enumerate(MEDIA):
+        for p, passes in enumerate(PASSES):
+            yield Field(f"step_{media.lower()}_{passes}pass", f"COEFFICIENT {media} {passes}PASS:", "Paper",
+                        0x30, 20 + 10 * m + 2 * p)
+
+
+# Where each value is: docs/board-parameters.md. PRT ORIGIN is not confirmed yet (part 2).
+FIELDS = (
+    Field("prt_origin", "PRT ORIGIN:", "Print setup", 0x31, 16, unit="1/180 in"),
+    Field("print_offset", "PRINT OFFSET:", "Print setup", 0x30, 80, unit="mm"),
+    Field("feather_mode", "FEATHER MODE:", "Print setup", 0x30, 84, "<B",
+          choices=("MODE1", "MODE2", "MODE3", "MODE4", "MODE5", "MODE6")),
+    Field("feather_depth", "FEATHER DEPTH:", "Print setup", 0x30, 85, "<B", unit="%"),
+    Field("bar_margin", "MARGIN:", "Print setup", 0x30, 90, "<B", unit="mm"),
+    Field("bar_width", "WIDTH:", "Print setup", 0x30, 91, "<B", unit="mm"),
+    Field("config1", "CONFIG1:", "Print setup", 0x30, 82),
+    Field("config2", "CONFIG2:", "Print setup", 0x31, 12),
+    Field("print_media", "PRINT MEDIA:", "Paper", 0x30, 86, "<B", choices=MEDIA),
+    Field("step_pulse", "PULSES:", "Paper", 0x30, 8, "<I"),
+    *_coefficients(),
+    Field("bidir_high", "BI-DIR HIGH:", "Alignment", 0x31, 20, "<B"),
+    Field("bidir_mid", "BI-DIR MID:", "Alignment", 0x31, 21, "<B"),
+    Field("bidir_low", "BI-DIR LOW:", "Alignment", 0x31, 22, "<B"),
+    *(Field(f"ink_{name.lower()}", f"{name}:", "Others", 0x31, 34 + i, "<B")
+      for i, name in enumerate(("K1", "Y1", "M2", "M1", "C2", "C1"))),
+    Field("config", "CONFIG:", "Others", 0x31, 72),
+)
 
 
 def read_blocks(sender, reads=READS, wait_busy=None, timeout=120):

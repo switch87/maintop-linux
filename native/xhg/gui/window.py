@@ -79,7 +79,8 @@ class MainWindow(QMainWindow):
         page = QWidget()
         form = QFormLayout(page)
         for field, value in rows:
-            edit = QLineEdit("" if value is None else f"{value:g} {field.unit}".strip())
+            text = "" if value is None else value if isinstance(value, str) else f"{value:g}"
+            edit = QLineEdit(f"{text} {field.unit}".strip() if text else "")
             edit.setReadOnly(True)
             form.addRow(field.label, edit)
         return page

@@ -50,3 +50,51 @@ def test_field_value_and_groups():
 def test_words_skip_the_status():
     payload = struct.pack("<4H", 0x31, 1, 0, 2) + struct.pack("<2H", 2200, 80)
     assert board.words(payload) == [(8, 2200), (10, 80)]
+
+
+def test_choices_name_the_value():
+    f = board.Field("media", "PRINT MEDIA:", "Paper", 0x30, 8, "<B", choices=("DYE", "ECO", "Photo"))
+    assert f.value({0x30: bytes(8) + b"\x02"}) == "Photo"
+    assert f.value({0x30: bytes(8) + b"\x07"}) == 7          # outside the list: the number
+
+
+def test_fields_are_consistent():
+    keys = [f.key for f in board.FIELDS]
+    assert len(set(keys)) == len(keys) and "prt_origin" in keys
+    for f in board.FIELDS:
+        assert f.group in board.GROUPS and f.label.endswith(":")
+        assert f.value({f.sub: bytes(94)}) is not None      # fits in an answer
+
+
+MAPPED = [
+    # key, sub, offset, raw value on 2026-12-07, value as the vendor tool shows it
+    ("prt_origin", 0x31, 16, 410, 410),
+    ("print_offset", 0x30, 80, 50, 50),
+    ("feather_mode", 0x30, 84, 0, "MODE1"),
+    ("feather_depth", 0x30, 85, 60, 60),
+    ("bar_margin", 0x30, 90, 2, 2),
+    ("bar_width", 0x30, 91, 4, 4),
+    ("config1", 0x30, 82, 48, 48),
+    ("config2", 0x31, 12, 18, 18),
+    ("step_pulse", 0x30, 8, 409600, 409600),
+    ("print_media", 0x30, 86, 2, "Photo"),
+    ("step_1pass", 0x30, 18, 5642, 5642),
+    ("step_dye_2pass", 0x30, 20, 5645, 5645),
+    ("step_photo_4pass", 0x30, 44, 8070, 8070),
+    ("step_others_8pass", 0x30, 78, 5645, 5645),
+    ("bidir_high", 0x31, 20, 21, 21),
+    ("bidir_mid", 0x31, 21, 22, 22),
+    ("bidir_low", 0x31, 22, 24, 24),
+    ("ink_k1", 0x31, 34, 5, 5),
+    ("ink_c1", 0x31, 39, 0, 0),
+    ("config", 0x31, 72, 10049, 10049),
+]
+
+
+def test_each_mapped_field_decodes_as_the_vendor_tool_shows_it():
+    fields = {f.key: f for f in board.FIELDS}
+    for key, sub, offset, raw, shown in MAPPED:
+        payload = bytearray(94)
+        struct.pack_into(fields[key].fmt, payload, offset, raw)
+        assert fields[key].sub == sub and fields[key].offset == offset, key
+        assert fields[key].value({sub: bytes(payload)}) == shown, key
