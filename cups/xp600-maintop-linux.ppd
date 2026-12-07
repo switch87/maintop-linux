@@ -1,0 +1,99 @@
+*PPD-Adobe: "4.3"
+*% XP600 eco-solvent printer with an XHG ("C8") board, printed through the
+*% native RIP of maintop-linux (filter xhgrip, backend xhg://).
+*% SPDX-License-Identifier: LGPL-2.1-or-later
+*FormatVersion: "4.3"
+*FileVersion: "1.0"
+*LanguageVersion: English
+*LanguageEncoding: ISOLatin1
+*PCFileName: "XP600ML.PPD"
+*Manufacturer: "maintop-linux"
+*Product: "(XP600 eco-solvent)"
+*ModelName: "XP600 eco-solvent maintop-linux"
+*ShortNickName: "XP600 eco-solvent"
+*NickName: "XP600 eco-solvent (maintop-linux)"
+*PSVersion: "(3010.000) 0"
+*LanguageLevel: "3"
+*ColorDevice: True
+*DefaultColorSpace: RGB
+*FileSystem: False
+*Throughput: "1"
+*LandscapeOrientation: Plus90
+*TTRasterizer: Type42
+*cupsVersion: 2.4
+*cupsManualCopies: False
+*cupsFilter2: "application/pdf application/vnd.xhg-stream 0 xhgrip"
+
+*OpenUI *PageSize/Media Size: PickOne
+*OrderDependency: 10 AnySetup *PageSize
+*DefaultPageSize: A4
+*PageSize A4/A4: "<</PageSize[595 842]/ImagingBBox null>>setpagedevice"
+*PageSize A3/A3: "<</PageSize[842 1191]/ImagingBBox null>>setpagedevice"
+*PageSize A2/A2: "<</PageSize[1191 1684]/ImagingBBox null>>setpagedevice"
+*PageSize A1/A1: "<</PageSize[1684 2384]/ImagingBBox null>>setpagedevice"
+*PageSize A0/A0: "<</PageSize[2384 3370]/ImagingBBox null>>setpagedevice"
+*PageSize Roll1600x1000/Roll 1600 x 1000 mm: "<</PageSize[4535 2835]/ImagingBBox null>>setpagedevice"
+*PageSize Roll1800x1000/Roll 1800 x 1000 mm: "<</PageSize[5102 2835]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageSize
+
+*OpenUI *PageRegion/Media Size: PickOne
+*OrderDependency: 10 AnySetup *PageRegion
+*DefaultPageRegion: A4
+*PageRegion A4/A4: "<</PageSize[595 842]/ImagingBBox null>>setpagedevice"
+*PageRegion A3/A3: "<</PageSize[842 1191]/ImagingBBox null>>setpagedevice"
+*PageRegion A2/A2: "<</PageSize[1191 1684]/ImagingBBox null>>setpagedevice"
+*PageRegion A1/A1: "<</PageSize[1684 2384]/ImagingBBox null>>setpagedevice"
+*PageRegion A0/A0: "<</PageSize[2384 3370]/ImagingBBox null>>setpagedevice"
+*PageRegion Roll1600x1000/Roll 1600 x 1000 mm: "<</PageSize[4535 2835]/ImagingBBox null>>setpagedevice"
+*PageRegion Roll1800x1000/Roll 1800 x 1000 mm: "<</PageSize[5102 2835]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageRegion
+
+*DefaultImageableArea: A4
+*ImageableArea A4/A4: "0 0 595 842"
+*ImageableArea A3/A3: "0 0 842 1191"
+*ImageableArea A2/A2: "0 0 1191 1684"
+*ImageableArea A1/A1: "0 0 1684 2384"
+*ImageableArea A0/A0: "0 0 2384 3370"
+*ImageableArea Roll1600x1000/Roll 1600 x 1000 mm: "0 0 4535 2835"
+*ImageableArea Roll1800x1000/Roll 1800 x 1000 mm: "0 0 5102 2835"
+
+*DefaultPaperDimension: A4
+*PaperDimension A4/A4: "595 842"
+*PaperDimension A3/A3: "842 1191"
+*PaperDimension A2/A2: "1191 1684"
+*PaperDimension A1/A1: "1684 2384"
+*PaperDimension A0/A0: "2384 3370"
+*PaperDimension Roll1600x1000/Roll 1600 x 1000 mm: "4535 2835"
+*PaperDimension Roll1800x1000/Roll 1800 x 1000 mm: "5102 2835"
+
+*VariablePaperSize: True
+*MaxMediaWidth: "5102"
+*MaxMediaHeight: "141732"
+*HWMargins: 0 0 0 0
+*CustomPageSize True: "pop pop pop <</PageSize[5 -2 roll]/ImagingBBox null>>setpagedevice"
+*ParamCustomPageSize Width: 1 points 72 5102
+*ParamCustomPageSize Height: 2 points 72 141732
+*ParamCustomPageSize WidthOffset: 3 points 0 0
+*ParamCustomPageSize HeightOffset: 4 points 0 0
+*ParamCustomPageSize Orientation: 5 int 0 0
+
+*OpenUI *Resolution/Resolution: PickOne
+*OrderDependency: 20 AnySetup *Resolution
+*DefaultResolution: 1080dpi
+*Resolution 720dpi/360 x 720 dpi: "<</HWResolution[360 720]>>setpagedevice"
+*Resolution 1080dpi/360 x 1080 dpi: "<</HWResolution[360 1080]>>setpagedevice"
+*CloseUI: *Resolution
+
+*OpenUI *XHGDeepBlack/Deep black (textile, more ink): Boolean
+*OrderDependency: 30 AnySetup *XHGDeepBlack
+*DefaultXHGDeepBlack: False
+*XHGDeepBlack True/On: ""
+*XHGDeepBlack False/Off: ""
+*CloseUI: *XHGDeepBlack
+
+*OpenUI *XHGRichBlack/C, M and Y under full black (like MainTop): Boolean
+*OrderDependency: 30 AnySetup *XHGRichBlack
+*DefaultXHGRichBlack: True
+*XHGRichBlack True/On: ""
+*XHGRichBlack False/Off: ""
+*CloseUI: *XHGRichBlack
