@@ -14,8 +14,10 @@
   xhgprint chart -o CHART.png        write the colour chart (for the colour table)
   xhgprint measure CHART.prn [-o TABLE.npz]
                                      measure MainTop's raster of the chart into a colour table
-  xhgprint rip IMAGE --width MM [--dpi 720|1080] -o JOB.xhg
-                                     turn a PNG, JPEG or TIFF into a job file
+  xhgprint rip FILE [--width MM] [--dpi 720|1080] -o JOB.xhg
+                                     turn a PDF, SVG, PNG, JPEG or TIFF into a job file
+  xhgprint go FILE [--width MM] [--dpi 720|1080]
+                                     rasterise and print in one go, while it is made (asks first)
   xhgprint verify CAPTURE.bin        offline self-test: rebuild every job of the capture
                                      and compare it byte for byte with what the vendor
                                      software sent
@@ -151,9 +153,8 @@ def cmd_measure(a):
     print(f"{out}: colour table for 360 x {mrl.ydpi} dpi")
 
 
-def cmd_rip(a):
-    from xhg import chart, rip
-    from xhg.convert import convert
+def _colour_table(a):
+    from xhg import chart
     path = a.table or chart.default_table(a.dpi)
     if not os.path.exists(path):
         sys.exit(f"xhgprint: no colour table for 360 x {a.dpi} dpi at {path}; "
@@ -161,19 +162,49 @@ def cmd_rip(a):
     table, ydpi = chart.load_table(path)
     if ydpi != a.dpi:
         sys.exit(f"xhgprint: {path} is for 360 x {ydpi} dpi, not {a.dpi}")
+    return table
+
+
+def _raster(a):
+    from xhg import rip, sources
+    table = _colour_table(a)
     try:
-        rgb = rip.load_image(a.image, a.width, a.dpi)
-    except OSError as e:
-        sys.exit(f"xhgprint: cannot read {a.image}: {e}")
-    raster = rip.rip(rgb, table, a.dpi)
-    print(f"{a.image}: {raster.width} x {raster.height} pixels at 360 x {a.dpi} dpi "
+        src = sources.open_source(a.file, a.dpi, a.width, a.page)
+    except (sources.SourceError, OSError) as e:
+        sys.exit(f"xhgprint: cannot read {a.file}: {e}")
+    raster = rip.StreamRaster(src, table, a.dpi, deep_black=a.deep_black)
+    print(f"{a.file}: {raster.width} x {raster.height} pixels at 360 x {a.dpi} dpi "
           f"({raster.width * 25.4 / 360:.1f} x {raster.height * 25.4 / a.dpi:.1f} mm)")
-    if a.mrl:
-        raster.save(a.mrl)
-    job = convert(raster, rich_black=not a.no_rich_black,
-                  source=f"ripped from {os.path.basename(a.image)}")
+    return src, raster
+
+
+def cmd_rip(a):
+    from xhg.convert import ConvertError, convert
+    from xhg.sources import SourceError
+    src, raster = _raster(a)
+    try:
+        if a.mrl:
+            raster.to_raster().save(a.mrl)
+        job = convert(raster, rich_black=not a.no_rich_black,
+                      source=f"ripped from {os.path.basename(a.file)}")
+    except (ConvertError, SourceError) as e:
+        sys.exit(f"xhgprint: {e}")
+    finally:
+        src.close()
     job.save(a.output)
     print(f"{a.output}: {describe(job)}")
+
+
+def cmd_go(a):
+    from xhg.convert import stream
+    src, raster = _raster(a)
+    try:
+        job = stream(raster, rich_black=not a.no_rich_black,
+                     source=f"ripped from {os.path.basename(a.file)}")
+        _confirm(a)
+        _send(job)
+    finally:
+        src.close()
 
 
 def cmd_verify(a):
@@ -224,17 +255,30 @@ def cmd_status(a):
         printer.close()
 
 
-def cmd_print(a):
-    job = Job.load(a.job)
-    print(f"{a.job}: {describe(job)}")
-    print(f"source: {job.source}")
+def _confirm(a):
     if not a.yes:
         answer = input("This prints on the printer (ink and media). Continue? [y/N] ")
         if answer.strip().lower() not in ("y", "yes", "j", "ja"):
             sys.exit("cancelled")
+
+
+def cmd_print(a):
+    job = Job.load(a.job)
+    print(f"{a.job}: {describe(job)}")
+    print(f"source: {job.source}")
+    _confirm(a)
+    _send(job)
+
+
+def _send(job):
+    """Send a job; passes that are still being made are made ahead in a thread."""
+    from xhg.stream import prefetch
+    if not isinstance(job.passes, list):
+        job.passes = prefetch(job.passes)
     printer = open_printer()
     try:
-        Sender(printer).run(job, progress=lambda i, n: print(f"\rpass {i}/{n}", end="", flush=True))
+        Sender(printer).run(job, progress=lambda i, n: print(
+            f"\rpass {i}/{n}" if n else f"\rpass {i}", end="", flush=True))
         print("\ndone")
     except KeyboardInterrupt:
         print("\nstopped. The board may still wait for passes: switch the printer off and on "
@@ -245,6 +289,18 @@ def cmd_print(a):
         sys.exit(1)
     finally:
         printer.close()
+
+
+def _rip_arguments(p):
+    p.add_argument("file", help="PDF, SVG, PNG, JPEG or TIFF")
+    p.add_argument("--width", type=float, help="width on the media in mm (default: the file's own size)")
+    p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
+    p.add_argument("--page", type=int, default=1, help="page of a PDF (default 1)")
+    p.add_argument("--table", help="colour table (default: the one for --dpi)")
+    p.add_argument("--deep-black", type=int, nargs="?", const=64, metavar="N",
+                   help="full black ink where R, G and B are all at most N (default 64)")
+    p.add_argument("--no-rich-black", action="store_true",
+                   help="do not raise C, M and Y under full black (MainTop raises them to at least 2)")
 
 
 def main():
@@ -279,15 +335,14 @@ def main():
     p.add_argument("-o", "--output")
     p.set_defaults(fn=cmd_measure)
     p = sub.add_parser("rip")
-    p.add_argument("image")
-    p.add_argument("--width", type=float, required=True, help="width on the media in mm")
-    p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
-    p.add_argument("--table", help="colour table (default: the one for --dpi)")
+    _rip_arguments(p)
     p.add_argument("--mrl", help="also write the raster as an MRL file")
-    p.add_argument("--no-rich-black", action="store_true",
-                   help="do not raise C, M and Y under full black (MainTop raises them to at least 2)")
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(fn=cmd_rip)
+    p = sub.add_parser("go")
+    _rip_arguments(p)
+    p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.set_defaults(fn=cmd_go)
     p = sub.add_parser("verify")
     p.add_argument("capture")
     p.set_defaults(fn=cmd_verify)
