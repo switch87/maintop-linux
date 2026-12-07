@@ -8,6 +8,7 @@
   xhgprint extract CAPTURE.bin N -o JOB.xhg
                                      save job N of a capture as a job file
   xhgprint info JOB.xhg              show what is in a job file
+  xhgprint mrl SPOOL.mrl             show what is in a MainTop spool file (MRL)
   xhgprint verify CAPTURE.bin        offline self-test: rebuild every job of the capture
                                      and compare it byte for byte with what the vendor
                                      software sent
@@ -96,6 +97,18 @@ def cmd_info(a):
         print(f"  {number:4d} {size:9d} {a:9d} {b:9d} {c:7d} {d:7d} {e:7d} {f:7d} {command[56]:4d}")
 
 
+def cmd_mrl(a):
+    from xhg.mrl import MrlFile
+    f = MrlFile.load(a.mrl)
+    lines = f.lines()
+    print(f"{f.width} x {f.height} pixels, {f.xdpi} x {f.ydpi} dpi "
+          f"({f.width * 25.4 / f.xdpi:.1f} x {f.height * 25.4 / f.ydpi:.1f} mm), {f.colours} colours")
+    print(f"{len(lines)} lines, {sum(1 for l in lines if l is None)} empty")
+    for c in range(f.colours):
+        ink = sum(len(l[c]) - l[c].count(0) for l in lines if l is not None)
+        print(f"plane {c}: {ink} bytes with ink")
+
+
 def cmd_verify(a):
     n = bad = 0
     for i, cj in enumerate(jobs(a.capture, keep_events=True)):
@@ -182,6 +195,9 @@ def main():
     p = sub.add_parser("info")
     p.add_argument("job")
     p.set_defaults(fn=cmd_info)
+    p = sub.add_parser("mrl")
+    p.add_argument("mrl")
+    p.set_defaults(fn=cmd_mrl)
     p = sub.add_parser("verify")
     p.add_argument("capture")
     p.set_defaults(fn=cmd_verify)

@@ -72,9 +72,10 @@ def command(seq: int, payload: bytes) -> bytes:
 def pass_fields(payload: bytes):
     """(number, size) from an OP_PASS payload.
 
-    The rest of the payload describes the pass (seen so far, meaning not yet certain):
-    u32 at 32 and 36 (paper feed?), u16 at 44 and 54 (speed?), u16 at 46/48/50
-    (carriage positions; 46 is where the previous pass ended), byte 56 direction.
+    The rest of the payload describes the pass: u32 at 32 the paper feed in
+    720 dpi lines, u16 at 46 the carriage position where the data starts (1/180
+    inch), byte 56 the direction. Not certain yet: u32 at 36, u16 at 44 and 54
+    (speed?), u16 at 48/50 (carriage positions; 46 equals 50 of the previous pass).
     """
     if payload[0] != OP_PASS:
         raise ProtocolError("not a pass command")

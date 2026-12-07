@@ -4,7 +4,7 @@ These are observations from USB captures of the vendor software talking to
 the board (see [How it works](how-it-works.md) for the capture format). They
 are not a specification, and nothing here is needed to use this project.
 Statements marked *verified* hold for every packet in the captures made so far
-(10 MainTop jobs and 12 calibration-tool prints, about 144,000 packets); [`native/xhgprint verify`](../native) checks them. The rest
+(12 MainTop jobs and 12 calibration-tool prints, about 146,500 packets); [`native/xhgprint verify`](../native) checks them. The rest
 is interpretation.
 
 ## USB
@@ -72,11 +72,13 @@ The vendor software only sends the hello when it connects.
    happens for most passes, so a job of 60 MB moves 168 MB over USB.
 5. End.
 
-Besides the byte count and pass number, the pass command describes the pass.
-Seen so far (meaning not certain): u32 at offset 32 and 36 (paper feed?),
-u16 at 44 and 54 (`30000`, speed?), u16 at 46, 48 and 50 (carriage positions;
-46 is where the previous pass ended), byte 56 the direction (passes alternate
-0 and 1 in bidirectional printing).
+Besides the byte count and pass number, the pass command describes the pass:
+u32 at offset 32 is the paper feed in 720 dpi lines (see
+[From pixels to drops](#from-pixels-to-drops)), u16 at 46 is the carriage
+position where the data starts, in 1/180 inch, and byte 56 is the direction
+(passes alternate 0 and 1 in bidirectional printing). Seen so far, meaning
+not certain: u32 at 36, u16 at 44 and 54 (`30000`, speed?), u16 at 48 and 50
+(more carriage positions; 46 equals 50 of the previous pass).
 
 ## Print data
 
@@ -84,32 +86,98 @@ u16 at 44 and 54 (`30000`, speed?), u16 at 46, 48 and 50 (carriage positions;
   up to 8128 bytes of data, padding. Up to 7 packets go in one USB transfer.
   The last packet of a pass is not padded unless it is the 7th of a transfer;
   the vendor software then pads with stale buffer contents.
-- The data is not compressed. Each byte holds three 2-bit drop sizes
-  (bits 0–5; bits 6–7 are never used); the data repeats with a period of
-  180 bytes, the number of nozzles per row of an XP600. Which colour sits in
-  which bits, and in which order the nozzles and columns follow, is not
-  decoded yet.
+- The data is not compressed. The data of a pass is a row of records of 180
+  bytes, one per 720 dpi column, padded to a multiple of 32 bytes. Byte *n*
+  of a record is nozzle *n*.
+- Each byte has one bit per nozzle row: bit 5 K, bit 4 Y, bits 3 and 2 M,
+  bits 1 and 0 C. The board reports its colour order as KYMMCC. Bits 6–7 are
+  never used. The data holds no drop size.
 - A test job of 20 MB took 11.7 s on a dry run, with a peak of 3.3 MB/s. The
   board paces the transfer with its answers, so the data rate follows the
   carriage, not the USB bus.
 
+### From pixels to drops
+
+*Verified on one job:* a MainTop job at 360×720 dpi, 88 × 7 mm, 4 colours,
+9 passes. Its spool file and the capture of the same print were both kept.
+Every drop in passes 1–8 lands on an ink pixel of the spool file. The last
+pass is off by one pixel; that rounding is not understood yet.
+
+- **Lines.** Nozzle *n* of pass *p* prints line *y = 107·p − 4·(179 − n)*
+  of the 720 dpi picture, where line 0 is the first line of the spool file.
+  The 107 is the u32 at offset 32 of the pass command, so that field is the
+  paper feed in 720 dpi lines. The nozzles are 4 lines apart. Because 107 is
+  not a multiple of 4, successive passes fill different lines, so four
+  passes complete the picture between the nozzles.
+- **Columns.** Each 360 dpi pixel covers two records (two 720 dpi
+  columns). The rows sit side by side on the carriage. Counted in records
+  from the K row, the other rows are at: Y +64, M +248 and +312, C +496 and
+  +560. In a pass in direction 0, record *r* of row *b* carries pixel
+  *x = (r − offset_b − c) / 2*, rounded down, where *c* depends on where the
+  pass starts (−2 in this job). In direction 1 the records run the other way
+  and the row offsets change sign.
+- **Start.** The u16 at offset 46 of the pass command is where the data
+  starts, in 1/180 inch (4 records). A pass that starts *k* units later has
+  its records shifted by *4k*.
+- **Two passes on one line.** The head covers 720 lines and the feed is
+  107, so a line lies under one or two passes with the right nozzle
+  spacing. Under two passes, every drop is still printed exactly once. Which
+  pass prints a pixel shifts gradually across the 73 overlapping nozzles:
+  from nozzle 107 to 179 of the earlier pass, its share goes from all to
+  none, close to linearly. The choice per pixel looks pseudo-random.
+- **Colours.** The four planes of the spool file are K, C, M and Y. In this
+  job, a C or M pixel fired both rows of its colour, and a Y pixel the single
+  Y row. A K pixel fired K, Y, and one M and one C row. A pixel is printed
+  when its value is 3; this job had no other values.
+- The capture from 03/12 of the same design and settings also fits this
+  mapping (passes 1–7, every drop on ink). It used fewer drops: K pixels
+  often got K only, and C and M pixels often one row. So the driver decides
+  how many drops a pixel gets, from a setting that is not known yet.
+
 ## Still unknown
 
-- The meaning of most job parameters (sub-command `0x35`) and pass fields.
-- How the image is spread over nozzles, colours and passes (weaving).
+- The meaning of most job parameters (sub-command `0x35`) and pass fields
+  (u32 at 36, u16 at 44, 48, 50 and 54).
+- What decides how many drops a pixel gets (one or two rows, the extra rows
+  under K), and the exact mask that shares a line between two passes.
+- What pixel values 1 and 2 do.
 - Colour management and halftoning: done by MainTop and its curve.
 
 ## MainTop's spool format (MRL)
 
 MainTop DTP writes the rasterised job as an MRL spool file (in
 `C:\MainTop\MON\spool\`), which the Print Manager reads line by line through
-`readmrln.dll`. The header consists of ESC S records with a tag byte:
+`readmrln.dll`. The Print Manager deletes it after printing. **Print to
+File** in MainTop's print dialog writes the same format to a `.prn` file
+without printing. The file only runs to the last line with ink.
+[`native/xhgprint mrl`](../native) reads one ([`xhg/mrl.py`](../native/xhg/mrl.py)).
 
-| tag | content |
-|---|---|
-| `01` | resolution |
-| `02` | width and height |
-| `03`, `04` | number of colours, bits per pixel |
+*Verified on two spool files* (every byte of them accounted for):
+
+- 4 bytes, then header records `ESC S <n> <tag>` followed by *n* bytes
+  (readmrln.dll takes *n* as `(b >> 6) + (b & 0x3f)`). The header ends with
+  tag `40`.
+
+  | tag | content |
+  |---|---|
+  | `00` | `MRL\0` |
+  | `01` | resolution: u16 horizontal, u16 vertical |
+  | `02` | u32 width, u32 height in pixels |
+  | `03` | number of colours |
+  | `04` | one byte, 4 in the file seen; probably the number of levels (2 bits per pixel), which is how readmrln.dll treats 3 and 4 |
+  | `50`, `51` | unknown (`01 04 00 00`) |
+
+- One record per raster line, `ESC T <c>`:
+  - `c = 0`: an empty line;
+  - `c = 0x80`: a u16 count of empty lines (from the code, not seen in a file);
+  - otherwise `c & 0x7f` planes, one per colour, each a u16 byte count and the
+    data. With `c & 0x80` the data is PackBits-compressed. Trailing zero bytes
+    are left out.
+- `ESC S` with tag `41` ends the job.
+- Pixels have 2 bits, the first pixel in the high bits. In the file seen,
+  the picture is mirrored left to right. The planes are K, C, M and Y
+  (confirmed by tracing them to the nozzle rows, see
+  [From pixels to drops](#from-pixels-to-drops)).
 
 `xhgi.dll` checks this header before printing and refuses the job ("Please
 use the correct driver version.") unless:

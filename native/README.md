@@ -46,6 +46,14 @@ native/xhgprint status
 native/xhgprint print pattern.xhg
 ```
 
+```bash
+native/xhgprint mrl SPOOL.mrl
+```
+
+`mrl` reads a MainTop spool file (the rasterised job, see
+[Protocol notes](../docs/protocol.md#maintops-spool-format-mrl)): size,
+resolution, colours. Turning such a file into print data is the next step.
+
 `status` only asks the board the questions the calibration tool asks when it
 connects. Right after a job, or just after switching on, the board refuses
 those questions for a short while; `status` then waits up to two minutes.

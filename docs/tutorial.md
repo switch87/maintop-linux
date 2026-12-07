@@ -332,8 +332,8 @@ One setting needs attention for every job. In **Print → Properties**:
 
 If you skip Auto-set Paper, MainTop may rasterise with 4 bits per pixel and
 the printer driver refuses the job with the misleading message
-"Please use the correct driver version." The printer expects 2 bits per pixel
-(three drop sizes).
+"Please use the correct driver version." The printer driver only accepts
+2 bits per pixel.
 
 The Print Manager shows the progress, and each transfer appears in
 `ezusbwine.log`.
