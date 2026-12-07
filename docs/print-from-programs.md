@@ -63,7 +63,9 @@ printer's origin, and that is not the edge of the paper:
   paper: with the paper's edge on that line, the page starts about 30 mm
   below the edge (measured 2026-12-07).
 - **Across the paper**, the left edge of the page is a fixed position of the
-  carriage, wherever the paper lies. Not measured yet.
+  carriage, wherever the paper lies. On our printer that is about 95 mm
+  from the side of the bed where the line below starts (measured
+  2026-12-07).
 
 To see both on your own printer, print a line of 100 × 0.5 mm from the
 origin without paper; the ink lands on the bed, so wipe it off afterwards
