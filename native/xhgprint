@@ -11,6 +11,11 @@
   xhgprint mrl SPOOL.mrl             show what is in a MainTop spool file (MRL)
   xhgprint convert SPOOL.mrl -o JOB.xhg
                                      turn a spool file into a job file (360 x 720 or 1080 dpi)
+  xhgprint chart -o CHART.png        write the colour chart (for the colour table)
+  xhgprint measure CHART.prn [-o TABLE.npz]
+                                     measure MainTop's raster of the chart into a colour table
+  xhgprint rip IMAGE --width MM [--dpi 720|1080] -o JOB.xhg
+                                     turn a PNG, JPEG or TIFF into a job file
   xhgprint verify CAPTURE.bin        offline self-test: rebuild every job of the capture
                                      and compare it byte for byte with what the vendor
                                      software sent
@@ -123,6 +128,53 @@ def cmd_convert(a):
     print(f"{a.output}: {describe(job)}")
 
 
+def cmd_chart(a):
+    from PIL import Image
+    from xhg import chart
+    img = chart.make()
+    Image.fromarray(img).save(a.output, dpi=(360, 360))
+    h, w = img.shape[:2]
+    print(f"{a.output}: {w} x {h} pixels, {w * 25.4 / 360:.2f} x {h * 25.4 / 360:.2f} mm at 360 dpi")
+
+
+def cmd_measure(a):
+    from xhg import chart
+    from xhg.mrl import MrlError, MrlFile
+    try:
+        mrl = MrlFile.load(a.mrl)
+        table = chart.measure(mrl)
+    except (MrlError, ValueError) as e:
+        sys.exit(f"xhgprint: {e}")
+    out = a.output or chart.default_table(mrl.ydpi)
+    chart.save_table(out, table, mrl.ydpi, os.path.basename(a.mrl))
+    print(f"{out}: colour table for 360 x {mrl.ydpi} dpi")
+
+
+def cmd_rip(a):
+    from xhg import chart, rip
+    from xhg.convert import convert
+    path = a.table or chart.default_table(a.dpi)
+    if not os.path.exists(path):
+        sys.exit(f"xhgprint: no colour table for 360 x {a.dpi} dpi at {path}; "
+                 "see native/README.md, 'Colour table'")
+    table, ydpi = chart.load_table(path)
+    if ydpi != a.dpi:
+        sys.exit(f"xhgprint: {path} is for 360 x {ydpi} dpi, not {a.dpi}")
+    try:
+        rgb = rip.load_image(a.image, a.width, a.dpi)
+    except OSError as e:
+        sys.exit(f"xhgprint: cannot read {a.image}: {e}")
+    raster = rip.rip(rgb, table, a.dpi)
+    print(f"{a.image}: {raster.width} x {raster.height} pixels at 360 x {a.dpi} dpi "
+          f"({raster.width * 25.4 / 360:.1f} x {raster.height * 25.4 / a.dpi:.1f} mm)")
+    if a.mrl:
+        raster.save(a.mrl)
+    job = convert(raster, rich_black=not a.no_rich_black,
+                  source=f"ripped from {os.path.basename(a.image)}")
+    job.save(a.output)
+    print(f"{a.output}: {describe(job)}")
+
+
 def cmd_verify(a):
     n = bad = 0
     for i, cj in enumerate(jobs(a.capture, keep_events=True)):
@@ -218,6 +270,23 @@ def main():
     p.add_argument("--no-rich-black", action="store_true",
                    help="do not raise C, M and Y under full black (MainTop raises them to at least 2)")
     p.set_defaults(fn=cmd_convert)
+    p = sub.add_parser("chart")
+    p.add_argument("-o", "--output", required=True)
+    p.set_defaults(fn=cmd_chart)
+    p = sub.add_parser("measure")
+    p.add_argument("mrl")
+    p.add_argument("-o", "--output")
+    p.set_defaults(fn=cmd_measure)
+    p = sub.add_parser("rip")
+    p.add_argument("image")
+    p.add_argument("--width", type=float, required=True, help="width on the media in mm")
+    p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
+    p.add_argument("--table", help="colour table (default: the one for --dpi)")
+    p.add_argument("--mrl", help="also write the raster as an MRL file")
+    p.add_argument("--no-rich-black", action="store_true",
+                   help="do not raise C, M and Y under full black (MainTop raises them to at least 2)")
+    p.add_argument("-o", "--output", required=True)
+    p.set_defaults(fn=cmd_rip)
     p = sub.add_parser("verify")
     p.add_argument("capture")
     p.set_defaults(fn=cmd_verify)
