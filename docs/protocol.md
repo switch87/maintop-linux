@@ -137,7 +137,8 @@ pass is off by one pixel; that rounding is not understood yet.
 [`native/xhgprint convert`](../native) makes print data with these rules
 ([`xhg/convert.py`](../native/xhg/convert.py)). For the job above it gives
 the same number of drops on the same pixels as MainTop's job, apart from the
-last pass. Other details it copies from MainTop's jobs:
+last pass. Printed on 2026-12-07, the converted job looked the same as
+MainTop's print. Other details it copies from MainTop's jobs:
 
 - Passes that would print nothing are left out. One pass without data and
   with a longer feed (a multiple of 107) takes their place; MainTop starts
