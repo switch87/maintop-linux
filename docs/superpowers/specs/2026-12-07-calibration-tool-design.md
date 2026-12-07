@@ -68,8 +68,7 @@ moves MainTop's prints but not native ones. Part 2 confirms this.
 - **The window** (`native/xhgcal`, package `native/xhg/gui/`): PySide6, one
   tab per group: Info, Print setup, Paper, Alignment, Maintenance, Station,
   Machine, Others, Backup. English, with a Dutch translation chosen from the
-  system language. A desktop entry is added by
-  `desktop/install-desktop-entries.sh`.
+  system language. `desktop/install-xhgcal.sh` adds a desktop entry.
 - **Extra: origin.** Across the paper the origin is `PRT ORIGIN`; along the
   paper it is where the paper lies under the back of the head when the job
   starts, which `FEED BEFOR PRINT` may move (part 2 finds out). The origin
