@@ -92,7 +92,7 @@ class Sender:
                 self.sleep(REFUSED_DELAY)
                 continue
             if r.ok != 2 or self.clock() > deadline:
-                raise P.ProtocolError(f"query {sub:#x} refused: {r}")
+                raise P.Refused(f"query {sub:#x} refused: {r}", r)
             self.sleep(BUSY_DELAY)
 
     # -- a whole job ---------------------------------------------------------

@@ -195,8 +195,9 @@ HELLO = P.query_payload(0x30, bytes.fromhex("01001100"))
 def test_refused_query_raises_by_default():
     # seen live on 2026-12-07: right after a job the board refused the hello (ok 0, state 0x0d)
     board = Answers(reply(0x30, ok=0, f4=1, state=0x0D))
-    with pytest.raises(P.ProtocolError):
+    with pytest.raises(P.Refused) as e:
         Sender(board, sleep=lambda s: None).query(HELLO)
+    assert isinstance(e.value, P.ProtocolError) and e.value.reply.ok == 0
 
 
 def test_query_can_wait_while_the_board_is_busy():

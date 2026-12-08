@@ -46,6 +46,14 @@ class ProtocolError(Exception):
     pass
 
 
+class Refused(ProtocolError):
+    """The board did not accept a query (ok 0, or still busy when the time was up)."""
+
+    def __init__(self, message, reply):
+        super().__init__(message)
+        self.reply = reply
+
+
 def checksum(first30: bytes) -> int:
     return sum(struct.unpack_from("<15H", first30)) & 0xFFFF
 
