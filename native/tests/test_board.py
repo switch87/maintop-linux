@@ -16,15 +16,16 @@ from xhg.sender import Sender                # noqa: E402
 
 
 class ParamBoard:
-    """Answers every query with a fixed payload."""
+    """Answers every query with a fixed payload (ok 0: refuses every query)."""
 
-    def __init__(self, answers):
-        self.answers, self.queue, self.asked = answers, [], []
+    def __init__(self, answers, ok=1):
+        self.answers, self.ok, self.queue, self.asked, self.written = answers, ok, [], [], []
 
     def write(self, data):
         sub = data[38]
         self.asked.append(sub)
-        self.queue.append(P.command(0x300, struct.pack("<4H", sub, 1, 0, 2) + self.answers.get(sub, b"")))
+        self.written.append(data[P.HEADER_SIZE:P.HEADER_SIZE + P.CMD_PAYLOAD])
+        self.queue.append(P.command(0x300, struct.pack("<4H", sub, self.ok, 0, 2) + self.answers.get(sub, b"")))
 
     def read(self):
         return self.queue.pop(0)
@@ -158,3 +159,33 @@ def test_read_log_stops_where_a_short_log_starts_again():
     text = board.read_log(Sender(b, sleep=lambda s: None))
     assert text == log.decode().replace("\r\n", "\n")
     assert len(b.asked) < 10
+
+
+def test_save_bidir_sends_what_the_vendor_tool_sends():
+    b = ParamBoard({})
+    board.save_bidir(Sender(b, sleep=lambda s: None), "MID", 22)
+    assert b.written[-1][:12] == bytes.fromhex("010031864806470116000100")   # as captured 2026-12-07 23:45
+    board.save_bidir(Sender(b, sleep=lambda s: None), "HIGH", 21)
+    assert b.written[-1][:12] == bytes.fromhex("010031864806470115000000")
+
+
+def test_save_bidir_explains_the_idle_screen():
+    b = ParamBoard({}, ok=0)
+    with pytest.raises(board.NotIdle) as e:
+        board.save_bidir(Sender(b, sleep=lambda s: None), "HIGH", 21)
+    assert "IDLE" in str(e.value)
+
+
+def test_save_bidir_only_writes_what_was_seen():
+    b = ParamBoard({})
+    for speed, value in (("LOW", 24), ("HIGH", 300), ("HIGH", -1)):
+        with pytest.raises(ValueError):
+            board.save_bidir(Sender(b, sleep=lambda s: None), speed, value)
+    assert b.written == []
+
+
+def test_bidir_fields_by_speed():
+    payload = bytearray(94)
+    payload[20:23] = bytes([21, 22, 24])
+    blocks = {0x31: bytes(payload)}
+    assert [board.field(board.BIDIR_FIELDS[s]).value(blocks) for s in ("HIGH", "MID", "LOW")] == [21, 22, 24]

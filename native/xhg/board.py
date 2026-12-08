@@ -86,6 +86,33 @@ PANEL = {
 }
 
 
+def field(key):
+    return next(f for f in FIELDS if f.key == key)
+
+
+# BI-DIR SAVE of the vendor tool (captures of 2026-12-06 and 2026-12-07): query 0x47 with the bytes
+# 01, value, 00, speed from payload offset 7. Speed 0 is HIGH, 1 is MID; LOW was never written.
+BIDIR_SPEEDS = {"HIGH": 0, "MID": 1}
+BIDIR_FIELDS = {"HIGH": "bidir_high", "MID": "bidir_mid", "LOW": "bidir_low"}
+IDLE = ("The board refused the setting: put the printer's panel on the IDLE screen (press cancel until "
+        "IDLE shows) and try again.")
+
+
+class NotIdle(Exception):
+    """The board refuses settings while its panel is not on the IDLE screen."""
+
+
+def save_bidir(sender, speed, value, timeout=30):
+    """Write BI-DIR for a speed, as the vendor tool's SAVE does."""
+    if speed not in BIDIR_SPEEDS or not 0 <= value <= 255:
+        raise ValueError(f"BI-DIR {speed} {value} cannot be written")
+    payload = P.query_payload(0x47)[:7] + bytes([1, value, 0, BIDIR_SPEEDS[speed]])
+    try:
+        sender.query(payload, timeout=timeout)
+    except P.Refused as e:
+        raise NotIdle(IDLE) from e
+
+
 def firmware(blocks):
     """The firmware versions as the vendor tool shows them, from the answer to 0x31."""
     payload = blocks.get(0x31)

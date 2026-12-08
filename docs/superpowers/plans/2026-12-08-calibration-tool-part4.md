@@ -85,8 +85,9 @@ def save_bidir(sender, speed, value, timeout=30):
     """Write BI-DIR for a speed, as the vendor tool's SAVE does (query 0x47)."""
     if speed not in BIDIR_SPEEDS or not 0 <= value <= 255:
         raise ValueError(f"BI-DIR {speed} {value} cannot be written")
+    payload = P.query_payload(0x47)[:7] + bytes([1, value, 0, BIDIR_SPEEDS[speed]])   # from offset 7
     try:
-        sender.query(P.query_payload(0x47, bytes([1, value, 0, BIDIR_SPEEDS[speed]])), timeout=timeout)
+        sender.query(payload, timeout=timeout)
     except P.Refused as e:
         raise NotIdle(IDLE) from e
 
