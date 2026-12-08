@@ -6,9 +6,9 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import (QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                               QMainWindow, QMessageBox, QPushButton, QScrollArea, QTableWidget,
-                               QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea, QSpinBox,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from .. import board, boardbackup
 from .i18n import tr
@@ -36,9 +36,12 @@ def run_in_thread(fn, done):
 
 class MainWindow(QMainWindow):
     def __init__(self, read, run=run_in_thread, fields=None, print_origin_test=None, confirm=None,
-                 backup_folder=None, choose_file=None, show_text=None, read_log=None):
+                 backup_folder=None, choose_file=None, show_text=None, read_log=None, save_bidir=None,
+                 print_bidir=None):
         super().__init__()
         self.read, self.run = read, run
+        self.write_bidir, self.print_bidir = save_bidir, print_bidir
+        self._bidir_choice = "HIGH"
         self.fields = board.FIELDS if fields is None else fields
         self.print_origin_test = print_origin_test
         self.confirm = confirm or self._ask
@@ -70,7 +73,7 @@ class MainWindow(QMainWindow):
         layout.addLayout(top)
         layout.addWidget(self.tabs)
         self.setCentralWidget(body)
-        self._relay = self._print_relay = None
+        self._relay = self._print_relay = self._bidir_relay = None
         self.show_blocks({})
 
     def refresh(self):
@@ -92,7 +95,8 @@ class MainWindow(QMainWindow):
         self.tabs.clear()
         self.tabs.addTab(self._info_tab(blocks), tr("Info"))
         for group, rows in board.by_group(blocks, self.fields).items():
-            extras = [self._origin_box()] if group == "Print setup" else []
+            extras = ([self._origin_box()] if group == "Print setup"
+                      else [self._bidir_box()] if group == "Alignment" else [])
             if group in board.PANEL:
                 note = QLabel(tr(board.PANEL[group]))
                 note.setWordWrap(True)
@@ -177,7 +181,7 @@ class MainWindow(QMainWindow):
         return box
 
     def _ask(self, text):
-        return QMessageBox.question(self, tr("Origin test"), text) == QMessageBox.StandardButton.Yes
+        return QMessageBox.question(self, self.windowTitle(), text) == QMessageBox.StandardButton.Yes
 
     def _print_origin(self):
         if not self.confirm(tr("This prints the origin test: 120 x 70 mm, a little black ink. "
@@ -190,6 +194,92 @@ class MainWindow(QMainWindow):
     def _printed(self, result, error):
         self.origin_print.setEnabled(True)
         self.status.setText(str(error) if error is not None else tr("Origin test printed."))
+
+    # -- BI-DIR -------------------------------------------------------------
+    def _bidir_box(self):
+        box = QGroupBox("BI-DIR")
+        layout = QVBoxLayout(box)
+        self.bidir_help = QLabel(tr(
+            "Print the pattern and find the number under the lines that line up best. Type that number "
+            "in ADJUST and press Save; a backup of all parameters is made first, and the printer's panel "
+            "must show IDLE. Then print the pattern again: the best lines should now be at 0."))
+        self.bidir_help.setWordWrap(True)
+        self.bidir_speed = QComboBox()
+        self.bidir_speed.addItems(list(board.BIDIR_SPEEDS))
+        self.bidir_speed.setCurrentText(self._bidir_choice)
+        self.bidir_current = QLabel()
+        self.bidir_adjust = QSpinBox()
+        self.bidir_adjust.setRange(-20, 20)
+        self.bidir_save = QPushButton(tr("Save"))
+        self.bidir_save.setEnabled(self.write_bidir is not None)
+        self.bidir_save.clicked.connect(self._save_bidir)
+        self.bidir_print = QPushButton(tr("Print BI-DIR pattern..."))
+        self.bidir_print.setEnabled(self.print_bidir is not None)
+        self.bidir_print.clicked.connect(self._print_bidir)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("SPEED:"))
+        row.addWidget(self.bidir_speed)
+        row.addWidget(self.bidir_current)
+        row.addWidget(QLabel("ADJUST:"))
+        row.addWidget(self.bidir_adjust)
+        row.addWidget(self.bidir_save)
+        row.addStretch(1)
+        layout.addWidget(self.bidir_help)
+        layout.addLayout(row)
+        layout.addWidget(self.bidir_print)
+        self.bidir_speed.currentTextChanged.connect(self._show_bidir)
+        self._show_bidir()
+        return box
+
+    def _bidir_value(self, speed, blocks=None):
+        return board.field(board.BIDIR_FIELDS[speed]).value(self.blocks if blocks is None else blocks)
+
+    def _show_bidir(self):
+        self._bidir_choice = self.bidir_speed.currentText()
+        value = self._bidir_value(self._bidir_choice)
+        self.bidir_current.setText(tr("now {}").format("?" if value is None else value))
+
+    def _save_bidir(self):
+        speed = self.bidir_speed.currentText()
+        current = self._bidir_value(speed)
+        if current is None:
+            self.status.setText(tr("Read the printer first."))
+            return
+        adjust = self.bidir_adjust.value()
+        if adjust == 0:
+            self.status.setText(tr("Nothing to change."))
+            return
+        new = current + adjust
+        if not self.confirm(tr("BI-DIR {} goes from {} to {}. A backup of all parameters is saved first, "
+                               "and the printer's panel must show IDLE. Save?").format(speed, current, new)):
+            return
+        boardbackup.save(self.blocks, self.backup_folder)
+        self.bidir_save.setEnabled(False)
+        self.status.setText(tr("Saving BI-DIR..."))
+        self._bidir_relay = self.run(lambda: self.write_bidir(speed, new),
+                                     lambda blocks, error: self._bidir_saved(speed, new, blocks, error))
+
+    def _bidir_saved(self, speed, new, blocks, error):
+        if error is not None:
+            self.bidir_save.setEnabled(True)
+            self.status.setText(tr(str(error)))
+            return
+        self.show_blocks(blocks)
+        value = self._bidir_value(speed)
+        self.status.setText(tr("BI-DIR {} saved: {}.").format(speed, value) if value == new
+                            else tr("The board still reports {}.").format(value))
+
+    def _print_bidir(self):
+        if not self.confirm(tr("This prints the BI-DIR pattern at speed HIGH: about 24 x 5 cm, a little ink. "
+                               "Is the paper ready?")):
+            return
+        self.bidir_print.setEnabled(False)
+        self.status.setText(tr("Printing the BI-DIR pattern..."))
+        self._bidir_print_relay = self.run(self.print_bidir, self._bidir_printed)
+
+    def _bidir_printed(self, result, error):
+        self.bidir_print.setEnabled(True)
+        self.status.setText(str(error) if error is not None else tr("BI-DIR pattern printed."))
 
     def _info_tab(self, blocks):
         rows = [(sub, offset, value) for sub, payload in sorted(blocks.items())

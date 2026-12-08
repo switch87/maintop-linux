@@ -151,3 +151,94 @@ def test_save_board_log(monkeypatch, tmp_path):
     assert "log-" in w.status.text()
     w2 = MainWindow(lambda: {}, run=now, fields=FIELDS)
     assert not w2.save_log.isEnabled()
+
+
+BIDIR = bytearray(94)
+BIDIR[:8] = struct.pack("<4H", 0x31, 1, 0, 2)
+BIDIR[20:23] = bytes([21, 22, 24])
+
+
+def bidir_board(saved, change=True):
+    def save(speed, value):
+        saved.append((speed, value))
+        after = bytearray(BIDIR)
+        if change:
+            after[20 + board.BIDIR_SPEEDS[speed]] = value
+        return {0x31: bytes(after)}
+    return save
+
+
+def test_bidir_box_saves_after_a_backup(monkeypatch, tmp_path):
+    monkeypatch.setenv("LANGUAGE", "en")
+    asked, saved = [], []
+    w = MainWindow(lambda: {0x31: bytes(BIDIR)}, run=now, fields=FIELDS, backup_folder=tmp_path,
+                   confirm=lambda text: asked.append(text) or True, save_bidir=bidir_board(saved))
+    w.bidir_save.click()
+    assert w.status.text() == "Read the printer first." and saved == []
+    w.refresh()
+    assert [w.bidir_speed.itemText(i) for i in range(w.bidir_speed.count())] == ["HIGH", "MID"]
+    assert "21" in w.bidir_current.text()
+    w.bidir_save.click()
+    assert w.status.text() == "Nothing to change." and saved == []
+    w.bidir_adjust.setValue(-4)
+    w.bidir_save.click()
+    assert "21" in asked[-1] and "17" in asked[-1]
+    assert saved == [("HIGH", 17)]
+    assert len(list(tmp_path.glob("backup-*.json"))) == 1
+    assert w.status.text() == "BI-DIR HIGH saved: 17."
+    assert "17" in w.bidir_current.text() and w.bidir_adjust.value() == 0
+
+
+def test_bidir_mid_and_a_board_that_kept_its_value(monkeypatch, tmp_path):
+    monkeypatch.setenv("LANGUAGE", "en")
+    saved = []
+    w = MainWindow(lambda: {0x31: bytes(BIDIR)}, run=now, fields=FIELDS, backup_folder=tmp_path,
+                   confirm=lambda text: True, save_bidir=bidir_board(saved, change=False))
+    w.refresh()
+    w.bidir_speed.setCurrentText("MID")
+    assert "22" in w.bidir_current.text()
+    w.bidir_adjust.setValue(1)
+    w.bidir_save.click()
+    assert saved == [("MID", 23)]
+    assert w.status.text() == "The board still reports 22."
+    assert w.bidir_speed.currentText() == "MID"
+
+
+def test_bidir_not_saved_without_yes_or_when_refused(monkeypatch, tmp_path):
+    monkeypatch.setenv("LANGUAGE", "en")
+    saved = []
+    w = MainWindow(lambda: {0x31: bytes(BIDIR)}, run=now, fields=FIELDS, backup_folder=tmp_path,
+                   confirm=lambda text: False, save_bidir=bidir_board(saved))
+    w.refresh()
+    w.bidir_adjust.setValue(2)
+    w.bidir_save.click()
+    assert saved == [] and not list(tmp_path.glob("backup-*.json"))
+
+    def refuse(speed, value):
+        raise board.NotIdle(board.IDLE)
+    w = MainWindow(lambda: {0x31: bytes(BIDIR)}, run=now, fields=FIELDS, backup_folder=tmp_path,
+                   confirm=lambda text: True, save_bidir=refuse)
+    w.refresh()
+    w.bidir_adjust.setValue(2)
+    w.bidir_save.click()
+    assert "IDLE" in w.status.text() and w.bidir_save.isEnabled()
+
+
+def test_bidir_pattern_print(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    printed, asked = [], []
+    w = MainWindow(lambda: {0x31: bytes(BIDIR)}, run=now, fields=FIELDS,
+                   confirm=lambda text: asked.append(text) or True, print_bidir=lambda: printed.append(1))
+    w.bidir_print.click()
+    assert printed == [1] and "paper" in asked[-1]
+    assert w.status.text() == "BI-DIR pattern printed."
+    w2 = MainWindow(lambda: {}, run=now, fields=FIELDS)
+    assert not w2.bidir_print.isEnabled() and not w2.bidir_save.isEnabled()
+
+
+def test_bidir_box_in_dutch(monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "nl")
+    w = MainWindow(lambda: {0x31: bytes(BIDIR)}, run=now, fields=FIELDS)
+    assert w.bidir_print.text() == "BI-DIR-patroon printen..."
+    assert w.bidir_help.text() in i18n.NL.values()
+    assert i18n.tr(board.IDLE, "nl") != board.IDLE

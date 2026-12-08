@@ -41,6 +41,33 @@ NL = {
     "Save board log...": "Logboek bewaren...",
     "Reading the board's log...": "Bezig met het logboek uit te lezen...",
     "Board log saved: {}": "Logboek bewaard: {}",
+    "Save": "Bewaren",
+    "Print BI-DIR pattern...": "BI-DIR-patroon printen...",
+    "Print the pattern and find the number under the lines that line up best. Type that number "
+    "in ADJUST and press Save; a backup of all parameters is made first, and the printer's panel "
+    "must show IDLE. Then print the pattern again: the best lines should now be at 0.":
+        "Print het patroon en zoek het getal onder de lijnen die het best op elkaar aansluiten. Typ dat "
+        "getal bij ADJUST en druk op Bewaren; eerst wordt een back-up van alle parameters gemaakt, en het "
+        "paneel van de printer moet IDLE tonen. Print het patroon daarna opnieuw: de beste lijnen staan "
+        "dan op 0.",
+    "now {}": "nu {}",
+    "Nothing to change.": "Er is niets te veranderen.",
+    "BI-DIR {} goes from {} to {}. A backup of all parameters is saved first, and the printer's panel "
+    "must show IDLE. Save?":
+        "BI-DIR {} gaat van {} naar {}. Eerst wordt een back-up van alle parameters bewaard, en het paneel "
+        "van de printer moet IDLE tonen. Bewaren?",
+    "Saving BI-DIR...": "Bezig met BI-DIR te bewaren...",
+    "BI-DIR {} saved: {}.": "BI-DIR {} bewaard: {}.",
+    "The board still reports {}.": "Het board meldt nog altijd {}.",
+    "This prints the BI-DIR pattern at speed HIGH: about 24 x 5 cm, a little ink. Is the paper ready?":
+        "Dit print het BI-DIR-patroon op snelheid HIGH: ongeveer 24 x 5 cm, een beetje inkt. Ligt het "
+        "papier klaar?",
+    "Printing the BI-DIR pattern...": "Bezig met het BI-DIR-patroon...",
+    "BI-DIR pattern printed.": "BI-DIR-patroon geprint.",
+    "The board refused the setting: put the printer's panel on the IDLE screen (press cancel until IDLE "
+    "shows) and try again.":
+        "Het board weigerde de instelling: zet het paneel van de printer op het IDLE-scherm (druk op "
+        "annuleren tot IDLE verschijnt) en probeer opnieuw.",
     "Nozzle check and cleaning are on the printer's panel: OPERATION, then PRINT NOZZLE or CLEANING "
     "(automatic, or pump, wipe and nozzle clean by hand).":
         "De spuitmondtest en het reinigen zitten op het paneel van de printer: OPERATION, dan PRINT NOZZLE "
