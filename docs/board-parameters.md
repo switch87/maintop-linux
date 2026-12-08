@@ -4,7 +4,7 @@ What the vendor's head calibration tool (`CalibrationTool_1.0.17.exe`) reads
 from the board, and where each value is in the answers. Found on 2026-12-07
 by opening the tool on a virtual screen with ezusbwine recording, comparing
 its screens and its own parameter export (MORE... → EXPORT, an ini file)
-with the answers. Nothing was written to the board. Offsets are in the
+with the answers. Writes were recorded later (see [Writing](#writing)). Offsets are in the
 answer's payload (the 94 bytes after the 32-byte header); the first 8 bytes
 are the status words (op, ok, f4, state). Values are those of one printer
 on 2026-12-07.
@@ -19,6 +19,8 @@ on 2026-12-07.
 | MORE... → EXPORT | `0x32`, `0x43`; the rest comes from what it read on connecting |
 | MORE... → GET INFO... | `0x4b` 600 times, then `0x4c` (no answer; the tool then says "get data failed"). Each answer to `0x4b` holds the next 80 bytes of the board's log from offset 8: text lines in GBK with CRLF, each ending in the time since power-on (`/4h55m4459`). The log is a ring buffer of 48,000 bytes; a shorter log (just after power-on) is read round and round. |
 | Earlier sessions also | `0x45`, `0x35` (job setup) and a write `0x46` when it starts a pattern |
+| BI-DIR SAVE | `0x47`, see [Writing](#writing) |
+| MORE... → IMPORT | `0x36`, `0x37`, `0x38`, `0x44`, then `0x3b` and three `0x3c`, see [Writing](#writing) |
 
 ## Answer to `0x30`
 
@@ -92,3 +94,39 @@ same, and a native origin test printed at exactly the same place as before
 (about 68 mm from the outer edge of the paper path). So the panel setting
 does not move prints sent over USB. PRT ORIGIN here is very likely the
 vendor tool's own setting, which is behind its password.
+
+## Writing
+
+Recorded on 2026-12-06 and 2026-12-07 (vendor tool on a virtual screen, ezusbwine recording; a
+backup of every answer first, values written back unchanged).
+
+**BI-DIR SAVE** sends query `0x47` with the bytes `01, value, 00, speed` from payload offset 7
+(`01 15 00 00` for HIGH 21, `01 16 00 01` for MID 22; LOW, probably speed 2, was never written).
+The value is the current one plus the ADJUST box: from 22 the tool wrote 21, 23 and 21. The board
+answers ok 1 only while its panel shows the IDLE screen; otherwise ok 0, and the tool says
+"Please confirm the printer is on IDLE page first!" and "Parameters saved failed!". The answer to
+`0x31` shows the new value at offsets 20 (HIGH) and 21 (MID). `xhgcal` saves BI-DIR the same way,
+after a backup, and reads the board again to check.
+
+**BI-DIR PRINT** sends a job of two passes, left to right and right to left, with the same pass
+data at every BI-DIR value (recorded at 21, 22 and 23). Only the window of the right-to-left pass
+moves, by one record (1/720 inch) per step, rounded to 1/180 inch:
+
+| BI-DIR | right end | left end |
+|---|---|---|
+| 21 | 2202 | 546 |
+| 22 | 2202 | 545 |
+| 23 | 2201 | 545 |
+
+That is right end `ceil((8827 - value) / 4)` and left end `(2203 - value) / 4` rounded half up;
+the first pass names the right end as where the next pass starts. The job is vendor data and stays
+out of this repository; `xhgcal` sends a recorded copy
+(`~/.local/share/maintop-linux/jobs/bidir-alignment.xhg`) with the window for the board's value.
+At 21 that is byte for byte the vendor tool's print of 2026-12-07 23:45, apart from the job id.
+A copy recorded at 22, sent unchanged at 21 on 2026-12-07, read "-4".
+
+**MORE... → IMPORT** of the tool's own export writes the blocks back: `0x36` the answer to `0x30`
+from offset 8, `0x37` bytes 8–50 of the answer to `0x31`, `0x38` the answer to `0x32` (zero),
+`0x44` zeros. Then it sends `0x3b` (`01 55 40 d8`) and three `0x3c` with data that looks
+encrypted, probably the board's licence or configuration; `xhgcal` does not send those. After the
+import the board refused every setting until the printer was switched off and on.

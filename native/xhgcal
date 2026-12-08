@@ -3,9 +3,10 @@
 # Copyright (C) 2026 Gert Pellin
 """xhgcal: the calibration tool of maintop-linux, without Wine - EXPERIMENTAL.
 
-It reads and shows the board's parameters (it changes none of them) and prints the origin
-test when asked. The printer is opened only while reading or printing, so MainTop, the
-calibration tool and CUPS can use it the rest of the time (one program at a time).
+It reads and shows the board's parameters, prints the origin test and the BI-DIR pattern, and
+saves BI-DIR (with a backup first) when asked. The printer is opened only while reading,
+printing or saving, so MainTop, the calibration tool and CUPS can use it the rest of the time
+(one program at a time).
 """
 import os
 import subprocess
@@ -31,6 +32,30 @@ def read_log():
         return board.read_log(Sender(printer))
 
 
+def save_bidir(speed, value):
+    """Write BI-DIR for a speed and return the board's parameters read again."""
+    from xhg import board
+    from xhg.sender import Sender
+    from xhg.usb import Printer
+    with Printer() as printer:
+        sender = Sender(printer)
+        board.save_bidir(sender, speed, value)
+        return board.read_blocks(sender)
+
+
+def print_bidir():
+    """Print the vendor tool's BI-DIR pattern, placed for the board's BI-DIR HIGH."""
+    from xhg import bidir, board
+    from xhg.jobfile import Job
+    from xhg.sender import Sender
+    from xhg.usb import Printer
+    job = Job.load(bidir.pattern_path())
+    with Printer() as printer:
+        sender = Sender(printer)
+        blocks = board.read_blocks(sender, reads=((0x31, b""),), wait_busy=lambda reply: None)
+        sender.run(bidir.pattern(job, board.field("bidir_high").value(blocks)))
+
+
 def print_origin_test():
     """Print native/pages/origin-test.svg with xhgprint go (360 x 1080 dpi, Intensity 4, black only)."""
     done = subprocess.run([sys.executable, os.path.join(HERE, "xhgprint"), "go",
@@ -43,9 +68,11 @@ def print_origin_test():
 
 def main():
     from PySide6.QtWidgets import QApplication
+    from xhg import bidir
     from xhg.gui.window import MainWindow
     app = QApplication(sys.argv)
-    window = MainWindow(read, print_origin_test=print_origin_test, read_log=read_log)
+    window = MainWindow(read, print_origin_test=print_origin_test, read_log=read_log, save_bidir=save_bidir,
+                        print_bidir=print_bidir if bidir.pattern_path().exists() else None)
     window.resize(900, 640)
     window.show()
     window.refresh()

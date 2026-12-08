@@ -166,8 +166,9 @@ the board ([design](../docs/superpowers/specs/2026-12-07-calibration-tool-design
 So far it reads the board's parameters and shows them under the vendor
 tool's labels (PRT ORIGIN, PRINT OFFSET, feather, PULSES and the COEFFICIENT
 per media and pass number, BI-DIR, ink order), with the firmware and every
-answer raw on the Info tab. It changes no parameter. Where each value is:
-[Board parameters](../docs/board-parameters.md). It needs PySide6.
+answer raw on the Info tab. The only parameter it changes is BI-DIR (below).
+Where each value is: [Board parameters](../docs/board-parameters.md). It
+needs PySide6.
 
 - **Save backup** writes every answer of the board, raw and decoded, to
   `~/.local/share/maintop-linux/board/backup-<date>-<time>.json`.
@@ -187,6 +188,20 @@ origin on the printer's panel does not move prints sent over USB (tested on
 board reports, like MainTop's: the sender moves every pass by the
 difference with 410 (57.9 mm), the origin the converter assumes. That value
 is the vendor tool's PRT ORIGIN, behind its password.
+
+**BI-DIR.** On the Alignment tab, *Print BI-DIR pattern...* prints the
+vendor tool's bidirectional alignment pattern at speed HIGH (about 24 × 5 cm,
+asks first). Find the number under the lines that line up best, type it in
+ADJUST and press *Save*: `xhgcal` asks, saves a backup, writes the new value
+(current value plus ADJUST) for SPEED HIGH or MID, and reads the board again
+to check. The printer's panel must show the IDLE screen while saving. Print
+the pattern again afterwards: the best lines should now be at 0. The pattern
+is vendor data and is not in this repository: record it once with the vendor
+tool (BI-DIR PRINT under ezusbwine, then `xhgprint extract`) and keep it as
+`~/.local/share/maintop-linux/jobs/bidir-alignment.xhg`. `xhgcal` sends it
+with the right-to-left pass placed for the board's value, as the vendor tool
+does ([Writing](../docs/board-parameters.md#writing)). Without that file the
+print button stays off.
 
 ```bash
 native/xhgcal

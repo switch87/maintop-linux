@@ -121,6 +121,19 @@ vendor's "C7 control panel menu instructions", chapters 4 and 5), so
 are done with the PC tool (chapter 3) and stay in part 4. Part 3 became:
 firmware, panel notes, backups (save and compare) and the board's log.
 
+### Part 4 so far
+
+BI-DIR (2026-12-08, [plan](../plans/2026-12-08-calibration-tool-part4.md)):
+print the vendor tool's pattern with the right-to-left pass placed for the
+board's value, ADJUST and save with `0x47` after a backup, then read back.
+Paper feed (VERTI PRINT) waits for a recording: its pattern needs about 60 cm
+of paper. The vendor tool's help says to measure the distance between two
+marks, SAVE updates the COEFFICIENT, raise it for a white gap and lower it for
+overlap. Head vertical, colours and waveform are not recorded yet. Whether
+our own converter's right-to-left passes must follow a new BI-DIR value
+(the vendor tool moves its pattern's window with it) is checked on paper
+first.
+
 ### Order
 
 1. **Base:** the window, and reading and showing every parameter (no ink, no
