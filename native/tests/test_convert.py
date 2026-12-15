@@ -5,6 +5,7 @@ The expected geometry is the one traced on 2026-12-07 (docs/protocol.md,
 "From pixels to drops"); drops() below decodes a job with exactly those rules.
 """
 import collections
+import hashlib
 import os
 import random
 import struct
@@ -226,6 +227,19 @@ def test_the_same_file_gives_the_same_job():
     a = convert.convert(image(20, 300, pixels), job_id=1)
     b = convert.convert(image(20, 300, pixels), job_id=1)
     assert a.passes == b.passes
+
+
+@pytest.mark.parametrize("ydpi, want", [(720, "ed965d316de3fc54"), (1080, "54e87eb5ae468a0c")])
+def test_the_print_data_of_a_picture_never_changes(ydpi, want):
+    # wider than the 8191 bytes of noise, with every value in every plane, next to blank planes and lines
+    rnd = random.Random(12)
+    pixels = {(c, rnd.randrange(9000), y): rnd.randint(1, 3)
+              for y in range(0, 400, 3) for c in rnd.sample(range(4), rnd.randint(1, 4)) for _ in range(40)}
+    pixels.update({(K, x, 200): 3 for x in range(9000)})
+    digest = hashlib.sha256()
+    for command, data in convert.convert(image(9000, 400, pixels, ydpi=ydpi), job_id=1).passes:
+        digest.update(command + data)
+    assert digest.hexdigest()[:16] == want
 
 
 def test_right_to_left_pass_ending_on_a_whole_position():

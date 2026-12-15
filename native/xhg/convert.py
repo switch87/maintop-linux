@@ -22,6 +22,7 @@ Intensity setting at 2.
 - rich_black=True does what MainTop does: under K = 3, C, M and Y become at
   least 2 (value | 2).
 """
+import functools
 import random
 import struct
 import time
@@ -65,16 +66,9 @@ class ConvertError(ValueError):
     pass
 
 
-def _level_tables():
-    """For value 1, 2 and 3: MRL byte -> 8 bytes, 1 at both columns of each pixel with that value."""
-    out = []
-    for level in (1, 2, 3):
-        out.append([bytes(1 if (v >> s) & 3 == level else 0 for s in (6, 4, 2, 0) for _ in (0, 1))
-                    for v in range(256)])
-    return out
-
-
-LEVELS = _level_tables()
+# For value 1, 2 and 3: per pixel of an MRL byte, MRL byte -> 1 if that pixel has that value
+LEVELS = [[bytes(1 if (v >> s) & 3 == level else 0 for v in range(256)) for s in (6, 4, 2, 0)]
+          for level in (1, 2, 3)]
 PICK = [bytes(1 if v & 3 == k else 0 for v in range(256)) for k in range(4)]
 SALT = (11, 14, 13, 12)           # per plane K C M Y, for the choices of value 1 and 2
 _below = {}
@@ -112,15 +106,35 @@ def later_mask(y, nozzle, width):
     return _cyclic(NOISE, (y * 7919) % NOISE_LEN, width).translate(_below_table(_share(nozzle)))
 
 
+@functools.lru_cache(maxsize=256)
+def _noise_mask(table, length):
+    """NOISE2 through a table as one int, long enough to take `length` columns from any start:
+    shifting it is many times faster than translating the noise for every line."""
+    return int.from_bytes(_cyclic(NOISE2, 0, len(NOISE2) + length).translate(table), "little")
+
+
+def _from(mask, start, length):
+    """`length` columns of a _noise_mask, from pixel `start` of the noise on."""
+    return mask >> 16 * start & (1 << 8 * length) - 1
+
+
 def _later720(y, nozzle, length):
-    seq = _cyclic(NOISE2, 2 * ((y * 7919) % NOISE_LEN), length)
-    return int.from_bytes(seq.translate(_below_table(_share(nozzle))), "little")
+    return _from(_noise_mask(_below_table(_share(nozzle)), length), (y * 7919) % NOISE_LEN, length)
 
 
 def _picks(y, salt, length):
     """Four masks that split the pixels of line y pseudo-randomly into four groups."""
-    seq = _cyclic(NOISE2, 2 * ((y * 7919 + salt * 4099) % NOISE_LEN), length)
-    return [int.from_bytes(seq.translate(t), "little") for t in PICK]
+    start = (y * 7919 + salt * 4099) % NOISE_LEN
+    return [_from(_noise_mask(t, length), start, length) for t in PICK]
+
+
+def _columns(plane, pixels):
+    """One plane of a line as an int with a byte of 0/1 per 720 dpi column: 1 at both columns
+    of the pixels that have the value of `pixels` (one of LEVELS)."""
+    out = bytearray(8 * len(plane))
+    for i, table in enumerate(pixels):
+        out[2 * i::8] = out[2 * i + 1::8] = plane.translate(table)
+    return int.from_bytes(out, "little")
 
 
 def pass_command(number, size, feed, start, ink_end, next_start, direction, feed_steps=1916):
@@ -170,8 +184,8 @@ class _Lines:
         if y not in self.cache:
             planes, out = self.get(y), None
             if planes is not None and any(p.strip(b"\0") for p in planes):
-                out = tuple(tuple(int.from_bytes(b"".join(map(table.__getitem__, p)), "little")
-                                  for table in LEVELS) for p in planes)
+                out = tuple(tuple(_columns(p, pixels) for pixels in LEVELS) if p.strip(b"\0") else (0, 0, 0)
+                            for p in planes)
             self.cache[y] = out
         return self.cache[y]
 
