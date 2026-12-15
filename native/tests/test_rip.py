@@ -127,6 +127,17 @@ def test_stream_raster_makes_each_band_once():
         assert sorted(source.asked) == list(range(0, 3000, rip.BAND))
 
 
+def test_raster_block_looks_each_colour_up_once_per_strip(monkeypatch):
+    # looking every pixel up took 9/10 of the time, and the printer had to wait for it
+    colours = np.array([(255, 255, 255), (230, 0, 30), (0, 200, 100), (3, 2, 1)], np.uint8)
+    rgb = colours[np.random.default_rng(5).integers(0, 4, (2 * rip.STRIP, 40))]
+    table, asked, lookup = random_table(), [], rip.lookup
+    want = np.stack([rip.pack(v) for v in rip.screen(lookup(rgb, table), 0, THRESHOLDS)])
+    monkeypatch.setattr(rip, "lookup", lambda c, t: asked.append(len(c)) or lookup(c, t))
+    assert np.array_equal(rip.raster_block(rgb, 0, table, THRESHOLDS), want)
+    assert asked == [4, 4]
+
+
 class SlowSource(CountingSource):
     """A source whose strips wait for `go`; `busy` tells when `at_once` strips wait together."""
 

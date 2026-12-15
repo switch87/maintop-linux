@@ -45,6 +45,19 @@ def lookup(rgb, table):
     return out
 
 
+def distinct(rgb):
+    """The different colours of (lines, width, 3) uint8 RGB as (n, 3), and the index of each
+    pixel's colour. A table over all 2^24 colours is many times faster than sorting the
+    pixels, and only the entries of the colours that are there get used."""
+    key = (rgb[..., 0].astype(np.uint32) << 16) | (rgb[..., 1].astype(np.uint32) << 8) | rgb[..., 2]
+    there = np.zeros(1 << 24, bool)
+    there[key] = True
+    keys = np.flatnonzero(there)
+    index = np.empty(1 << 24, np.uint32)
+    index[keys] = np.arange(len(keys))
+    return np.stack([keys >> 16, keys >> 8 & 255, keys & 255], axis=-1).astype(np.uint8), index[key]
+
+
 def screen(shares, y0, thresholds):
     """(lines, width, 4, 3) shares for lines y0.. -> (4, lines, width) values 0..3."""
     lines, width = shares.shape[:2]
@@ -70,10 +83,11 @@ def raster_block(rgb, y0, table, thresholds, deep_black=None):
         part = rgb[y:y + STRIP]
         if white_is_blank and (part == 255).all():
             continue                                    # white paper: nothing to compute
-        shares = lookup(part, table)
+        colours, index = distinct(part)                     # a drawing has only a few
+        shares = lookup(colours, table)
         if deep_black is not None:
-            shares[part.max(axis=-1) <= deep_black, 0] = (0, 0, 1)    # K: value 3
-        values = screen(shares, y0 + y, thresholds)
+            shares[colours.max(axis=-1) <= deep_black, 0] = (0, 0, 1)    # K: value 3
+        values = screen(shares[index], y0 + y, thresholds)
         for c in range(4):
             data[c, y:y + STRIP] = pack(values[c])
     return data
