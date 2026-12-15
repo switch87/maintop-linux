@@ -135,8 +135,9 @@ raster image prints at its own resolution if it has one, otherwise give
 `--width`. Transparency becomes white.
 
 `go` does `rip` and `print` in one go: it rasterises the picture band by
-band and sends each pass as soon as it is ready, so a large print starts
-after a few seconds and needs little memory. Like `print`, it asks first.
+band, makes the first 24 passes before it sends anything and the rest ahead
+of the printer, so a large print does not have to be rasterised completely
+first and needs at most 256 MB for the passes. Like `print`, it asks first.
 To print straight from Inkscape or any other program, install the CUPS
 queue: see [Printing from Inkscape and other programs](../docs/print-from-programs.md).
 
