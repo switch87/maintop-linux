@@ -90,8 +90,8 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
             stderr.write(f"INFO: rasterising page {page} of {pages}\n")
             stderr.flush()
             src = sources.PdfSource(pdf, ydpi, None, page)
+            raster = rip.StreamRaster(src, table, ydpi, deep_black=deep)
             try:
-                raster = rip.StreamRaster(src, table, ydpi, deep_black=deep)
                 job = stream(raster, rich_black=rich, source=f"{argv[3]} page {page}")
                 passes = iter(job.passes)
                 try:
@@ -102,5 +102,6 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
                 job.passes = itertools.chain([first], passes)
                 write_stream(job, stdout)
             finally:
+                raster.close()
                 src.close()
     return 0

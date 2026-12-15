@@ -2,6 +2,7 @@
 """Tests for the RIP: image -> raster with the colours of a colour table."""
 import os
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -124,6 +125,47 @@ def test_stream_raster_makes_each_band_once():
         source = CountingSource(rgb)
         list(stream(rip.StreamRaster(source, random_table(), ydpi, THRESHOLDS)).passes)
         assert sorted(source.asked) == list(range(0, 3000, rip.BAND))
+
+
+class SlowSource(CountingSource):
+    """A source whose strips wait for `go`; `busy` tells when `at_once` strips wait together."""
+
+    def __init__(self, rgb, at_once):
+        super().__init__(rgb)
+        self.together = threading.Barrier(at_once)
+
+    def strip(self, y0, lines):
+        self.together.wait(10)          # breaks (and fails the test) unless at_once strips overlap
+        return super().strip(y0, lines)
+
+
+def test_stream_raster_makes_the_next_bands_at_the_same_time():
+    rgb = np.random.default_rng(7).integers(0, 256, (4 * rip.BAND, 12, 3), dtype=np.uint8)
+    table = random_table()
+    s = rip.StreamRaster(SlowSource(rgb, 2), table, 1080, THRESHOLDS, workers=2)
+    assert s.lines() == rip.rip(rgb, table, 1080, THRESHOLDS).lines()
+
+
+def test_stream_raster_makes_only_a_few_bands_ahead():
+    source = CountingSource(np.zeros((20 * rip.BAND, 8, 3), np.uint8))
+    s = rip.StreamRaster(source, random_table(), 1080, THRESHOLDS, workers=2)
+    s.line(0)
+    s.close()                            # waits for the bands that are being made
+    assert 0 in source.asked and len(source.asked) <= 1 + s.ahead
+    assert s.ahead < 19
+
+
+def test_stream_raster_passes_the_error_of_a_band_on():
+    class Broken(sources.ArraySource):
+        def strip(self, y0, lines):
+            if y0:
+                raise sources.SourceError("broken page")
+            return super().strip(y0, lines)
+    s = rip.StreamRaster(Broken(np.zeros((3 * rip.BAND, 8, 3), np.uint8)), random_table(), 1080, THRESHOLDS)
+    assert s.line(0) is not None
+    with pytest.raises(sources.SourceError, match="broken page"):
+        s.line(rip.BAND)
+    s.close()
 
 
 @pytest.mark.skipif(not os.environ.get("XHG_RIP_CHECK"),

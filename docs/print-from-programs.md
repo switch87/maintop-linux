@@ -49,7 +49,12 @@ lp -d XP600 -o Resolution=1080dpi design.pdf
 
 The printer can only be used by one program at a time. If MainTop, the
 Print Manager or the calibration tool has it open, the job waits and CUPS
-tries again later. If a job stops halfway, switch the printer off and on.
+tries again later. If a job stops halfway, switch the printer off and on
+(see [Troubleshooting](troubleshooting.md#the-print-stops-with-a-usb-error-error-008-printing-from-a-program)).
+
+The printer starts after about half a minute: the first 24 passes are made
+before anything is sent, and the rest is made ahead while it prints, so a
+busy computer does not keep the printer waiting.
 
 ## Where the page lands on the media
 

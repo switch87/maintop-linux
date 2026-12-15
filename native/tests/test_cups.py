@@ -141,3 +141,16 @@ def test_backend_waits_while_the_printer_is_busy():
     assert cupsbackend.main(["xhg", "1", "u", "t", "1", ""], io.BytesIO(), io.StringIO(), err,
                             open_printer=busy) == cupsbackend.RETRY
     assert "MainTop" in err.getvalue()
+
+
+def test_backend_sends_nothing_until_it_has_passes_to_start_with():
+    # the board resets itself when it has to wait too long for the next pass, so nothing
+    # goes out when the stream breaks off right after the first passes
+    f = io.BytesIO()
+    jobfile.write_stream(small_job(), f)
+    broken = io.BytesIO(f.getvalue()[:-len(jobfile.END_OF_PASSES) - 1])
+    board, err = Board(), io.StringIO()
+    assert cupsbackend.main(["xhg", "1", "u", "t", "1", ""], broken, io.StringIO(), err,
+                            open_printer=lambda: board) == 1
+    assert board.writes == [] and board.closed
+    assert "ends in the middle" in err.getvalue()

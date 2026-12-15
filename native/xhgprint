@@ -192,6 +192,7 @@ def cmd_rip(a):
     except (ConvertError, SourceError) as e:
         sys.exit(f"xhgprint: {e}")
     finally:
+        raster.close()
         src.close()
     job.save(a.output)
     print(f"{a.output}: {describe(job)}")
@@ -206,6 +207,7 @@ def cmd_go(a):
         _confirm(a)
         _send(job)
     finally:
+        raster.close()
         src.close()
 
 
@@ -286,9 +288,9 @@ def cmd_print(a):
 
 def _send(job):
     """Send a job; passes that are still being made are made ahead in a thread."""
-    from xhg.stream import prefetch
+    from xhg.stream import readahead
     if not isinstance(job.passes, list):
-        job.passes = prefetch(job.passes)
+        job.passes = readahead(job.passes)
     printer = open_printer()
     try:
         Sender(printer).run(job, progress=lambda i, n: print(

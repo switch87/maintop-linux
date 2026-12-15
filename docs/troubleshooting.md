@@ -70,6 +70,22 @@ replacement; accept it, or install CJK fonts into the prefix
 - Only one program can use the printer at a time. Close the calibration
   tool while printing from the Print Manager, and the other way around.
 
+## The print stops with a USB error (error 008), printing from a program
+
+The panel shows error 008 (USB connection error), CUPS says
+`write: LIBUSB_ERROR_NO_DEVICE`, and `journalctl -k` shows the printer leaving
+the USB bus, often again every 5 seconds. The board resets itself when the next
+pass takes too long to arrive, for example because the computer is busy with
+heavy work.
+
+- Switch the printer off and on before printing again.
+- CUPS keeps the job and prints it again by itself. Look with `lpstat -o XP600`
+  and remove what you no longer want with `cancel XP600-<number>`.
+- The driver makes the passes ahead of the printer since 2026-12-15. With an
+  older version, do not run heavy work while it prints; install the new one with
+  `sudo cups/install.sh`, not during a print, because it restarts CUPS.
+- If it still happens on a quiet computer, check the USB cable and the port.
+
 ## MainTop or the menu entries don't start
 
 - The menu entries use the prefix path at the time you ran

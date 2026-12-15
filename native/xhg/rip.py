@@ -7,6 +7,9 @@ trilinear interpolation; a blue-noise threshold t then picks the value: 3 if t <
 2 if t < f3 + f2, 1 if t < f3 + f2 + f1, else 0. Each plane reads the threshold
 matrix at its own offset, so the planes do not print dot on dot.
 """
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from . import bluenoise, sources
@@ -87,29 +90,46 @@ class StreamRaster:
     """A raster made band by band from a source while convert() reads its lines.
 
     convert() reads each pass's lines over a window of up to 1080 lines and goes back for
-    the next pass, so the last KEEP bands stay; older bands are never asked again."""
+    the next pass, so the last KEEP bands stay; older bands are never asked again. The next
+    `ahead` bands are made at the same time in `workers` threads (pdftoppm is a process of
+    its own and numpy releases the interpreter lock), so the printer rarely waits for one.
+    An error in a band is raised when its first line is read. Close it before its source."""
     xdpi = 360
     colours = 4
     KEEP = 4
 
-    def __init__(self, source, table, ydpi, thresholds=None, deep_black=None):
+    def __init__(self, source, table, ydpi, thresholds=None, deep_black=None, workers=None):
         self.source, self.table, self.ydpi, self.deep_black = source, table, ydpi, deep_black
         self.thresholds = bluenoise.matrix() if thresholds is None else thresholds
         self.width, self.height = source.width, source.height
         self.bytes_per_plane = (self.width * 2 + 7) // 8
-        self._bands = {}
+        workers = workers or min(4, max(1, (os.cpu_count() or 1) // 2))
+        self.ahead = workers + 1
+        self._pool = ThreadPoolExecutor(workers)
+        self._bands = {}                          # first line -> the band, or its future
+        self._next = 0                            # first line of the next band to make
+
+    def close(self):
+        """Stop making bands ahead; waits for the ones being made, which use the source."""
+        self._pool.shutdown(wait=True, cancel_futures=True)
 
     def _block(self, y0):
         rgb = self.source.strip(y0, min(BAND, self.height - y0))
         return raster_block(rgb, y0, self.table, self.thresholds, self.deep_black)
 
+    def _band(self, y0):
+        while self._next < min(self.height, y0 + (self.ahead + 1) * BAND):
+            self._bands[self._next] = self._pool.submit(self._block, self._next)
+            self._next += BAND
+        for old in [k for k in self._bands if k <= y0 - self.KEEP * BAND]:
+            del self._bands[old]
+        if y0 not in self._bands:
+            self._bands[y0] = self._pool.submit(self._block, y0)
+        return self._bands[y0].result()
+
     def line(self, y):
         y0 = y // BAND * BAND
-        if y0 not in self._bands:
-            if len(self._bands) >= self.KEEP:
-                del self._bands[min(self._bands)]
-            self._bands[y0] = self._block(y0)
-        data = self._bands[y0][:, y - y0]
+        data = self._band(y0)[:, y - y0]
         planes = [data[c].tobytes() for c in range(self.colours)]
         return planes if any(p.strip(b"\0") for p in planes) else None
 
