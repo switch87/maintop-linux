@@ -68,6 +68,63 @@ NL = {
     "shows) and try again.":
         "Het board weigerde de instelling: zet het paneel van de printer op het IDLE-scherm (druk op "
         "annuleren tot IDLE verschijnt) en probeer opnieuw.",
+    "Media": "Media",
+    "Medium:": "Medium:",
+    "A medium is a set of ink settings with a name. Pick it under Medium in the print dialog. "
+    "1 is the ink MainTop gives, 0 is none. Print the ink test on the material, look up which "
+    "number looks best in each row, and fill in those numbers here.":
+        "Een medium is een set inktinstellingen met een naam. Kies het bij Medium in het printvenster. "
+        "1 is de inkt die MainTop geeft, 0 is geen inkt. Print de inkttest op het materiaal, kijk per rij "
+        "welk getal er het best uitziet en vul die getallen hier in.",
+    "New...": "Nieuw...",
+    "Delete...": "Verwijderen...",
+    "Ink amount (Intensity):": "Hoeveelheid inkt (Intensity):",
+    " (most ink)": " (meeste inkt)",
+    " (least ink)": " (minste inkt)",
+    "Colour under black:": "Kleur onder zwart:",
+    "Black ink (K):": "Zwarte inkt (K):",
+    "Cyan ink (C):": "Cyaan inkt (C):",
+    "Magenta ink (M):": "Magenta inkt (M):",
+    "Yellow ink (Y):": "Gele inkt (Y):",
+    "Most drops a pixel:": "Meeste druppels per pixel:",
+    "no limit": "geen limiet",
+    "Deep black (full black ink for very dark colours, for textile)":
+        "Diep zwart (volle zwarte inkt voor heel donkere kleuren, voor textiel)",
+    "Drops a pixel": "Druppels per pixel",
+    "Black": "Zwart",
+    "Dark grey": "Donkergrijs",
+    "Dark red": "Donkerrood",
+    "Red": "Rood",
+    "Blue": "Blauw",
+    "Green": "Groen",
+    "MainTop": "MainTop",
+    "There is no colour table for this Intensity.": "Er is geen kleurentabel voor deze Intensity.",
+    "{} saved.": "{} bewaard.",
+    "Save the changes to {}?": "De wijzigingen aan {} bewaren?",
+    "New medium": "Nieuw medium",
+    "Name of the medium (it starts with the settings you see now):":
+        "Naam van het medium (het begint met de instellingen die je nu ziet):",
+    "Delete the medium {}?": "Het medium {} verwijderen?",
+    "The list of media is saved.": "De lijst met media is bewaard.",
+    "Putting the list of media in the print dialog...": "Bezig de media in het printvenster te zetten...",
+    "The media are in the print dialog.": "De media staan in het printvenster.",
+    "Saved, but not in the print dialog yet: {}": "Bewaard, maar nog niet in het printvenster: {}",
+    "install the print queue first: sudo cups/install.sh":
+        "installeer eerst de printwachtrij: sudo cups/install.sh",
+    "no permission to change the print queue": "geen toestemming om de printwachtrij te wijzigen",
+    "Print ink test...": "Inkttest printen...",
+    "This prints the ink test at Intensity {}: about 19 x 17 cm. Is the material ready?":
+        "Dit print de inkttest op Intensity {}: ongeveer 19 x 17 cm. Ligt het materiaal klaar?",
+    "Printing the ink test...": "Bezig met de inkttest...",
+    "Ink test printed.": "Inkttest geprint.",
+    "ink test": "inkttest",
+    "Colour under black": "Kleur onder zwart",
+    "Black ink (K), without colour under it": "Zwarte inkt (K), zonder kleur eronder",
+    "Cyan ink (C)": "Cyaan inkt (C)",
+    "Magenta ink (M)": "Magenta inkt (M)",
+    "Yellow ink (Y)": "Gele inkt (Y)",
+    "Most drops a pixel, on black": "Meeste druppels per pixel, op zwart",
+    "Most drops a pixel, on dark red": "Meeste druppels per pixel, op donkerrood",
     "Nozzle check and cleaning are on the printer's panel: OPERATION, then PRINT NOZZLE or CLEANING "
     "(automatic, or pump, wipe and nozzle clean by hand).":
         "De spuitmondtest en het reinigen zitten op het paneel van de printer: OPERATION, dan PRINT NOZZLE "

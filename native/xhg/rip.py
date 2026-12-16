@@ -6,6 +6,9 @@ Per pixel, the shares of values 1, 2 and 3 for each plane come from the table by
 trilinear interpolation; a blue-noise threshold t then picks the value: 3 if t < f3,
 2 if t < f3 + f2, 1 if t < f3 + f2 + f1, else 0. Each plane reads the threshold
 matrix at its own offset, so the planes do not print dot on dot.
+
+Ink settings (see ink.py) change the shares. They also say how much C, M and Y goes under
+full black, so then the raster itself has the rich black that convert.py adds otherwise.
 """
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -13,10 +16,12 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
 from . import bluenoise, sources
+from . import ink as inks
 from .chart import LEVELS, N
 from .raster import Raster, pack
 
 STRIP = 128
+DEEP_BLACK = 64        # deep black: R, G and B at most this
 OFFSETS = ((0, 0), (64, 32), (32, 96), (96, 64))      # per plane (K C M Y): lines, columns
 
 
@@ -45,6 +50,11 @@ def lookup(rgb, table):
     return out
 
 
+def deepen(shares, colours, deep_black):
+    """Full black ink (K: value 3) in the shares of (n, 3) colours that are dark enough."""
+    shares[colours.max(axis=-1) <= deep_black, 0] = (0, 0, 1)
+
+
 def distinct(rgb):
     """The different colours of (lines, width, 3) uint8 RGB as (n, 3), and the index of each
     pixel's colour. A table over all 2^24 colours is many times faster than sorting the
@@ -58,8 +68,11 @@ def distinct(rgb):
     return np.stack([keys >> 16, keys >> 8 & 255, keys & 255], axis=-1).astype(np.uint8), index[key]
 
 
-def screen(shares, y0, thresholds):
-    """(lines, width, 4, 3) shares for lines y0.. -> (4, lines, width) values 0..3."""
+def screen(shares, y0, thresholds, under=None, full=None):
+    """(lines, width, 4, 3) shares for lines y0.. -> (4, lines, width) values 0..3.
+
+    With `full` (lines, width), the share of full black pixels, C, M and Y of those pixels
+    come from the shares `under` (see ink.apply)."""
     lines, width = shares.shape[:2]
     size = thresholds.shape[0]
     ys = np.arange(y0, y0 + lines)[:, None]
@@ -67,37 +80,58 @@ def screen(shares, y0, thresholds):
     out = np.zeros((4, lines, width), np.uint8)
     for c, (oy, ox) in enumerate(OFFSETS):
         t = thresholds[(ys + oy) % size, (xs + ox) % size]
-        f3 = shares[..., c, 2]
-        f2 = f3 + shares[..., c, 1]
-        f1 = f2 + shares[..., c, 0]
+        mine = shares[..., c, :]
+        if full is not None:
+            if c == 0:
+                black = (t < full)[..., None]
+            else:
+                mine = np.where(black, under[..., c, :], mine)
+        f3 = mine[..., 2]
+        f2 = f3 + mine[..., 1]
+        f1 = f2 + mine[..., 0]
         out[c] = np.where(t < f3, 3, np.where(t < f2, 2, np.where(t < f1, 1, 0)))
     return out
 
 
-def raster_block(rgb, y0, table, thresholds, deep_black=None):
+def raster_values(rgb, y0, table, thresholds, deep_black=None, ink=None, rich_black=True):
+    """(lines, width, 3) RGB starting at picture line y0 -> (4, lines, width) values 0..3.
+
+    With ink settings (even ink.ALL) the values have the rich black in them."""
+    colours, index = distinct(rgb)                          # a drawing has only a few
+    shares = lookup(colours, table)
+    if deep_black is not None:
+        deepen(shares, colours, deep_black)
+    if ink is None:
+        return screen(shares[index], y0, thresholds)
+    normal, under, full = inks.apply(shares, ink, rich_black)
+    if not full.any():
+        return screen(normal[index], y0, thresholds)
+    return screen(normal[index], y0, thresholds, under[index], full[index])
+
+
+def raster_block(rgb, y0, table, thresholds, deep_black=None, ink=inks.ALL, rich_black=True):
     """(lines, width, 3) RGB starting at picture line y0 -> (4, lines, bytes) packed values."""
     lines, width = rgb.shape[:2]
     data = np.zeros((4, lines, (width * 2 + 7) // 8), np.uint8)
     white_is_blank = not table[-1, -1, -1].any()
+    if ink == inks.ALL:
+        ink = None                                      # convert.py adds the rich black
     for y in range(0, lines, STRIP):
         part = rgb[y:y + STRIP]
         if white_is_blank and (part == 255).all():
             continue                                    # white paper: nothing to compute
-        colours, index = distinct(part)                     # a drawing has only a few
-        shares = lookup(colours, table)
-        if deep_black is not None:
-            shares[colours.max(axis=-1) <= deep_black, 0] = (0, 0, 1)    # K: value 3
-        values = screen(shares[index], y0 + y, thresholds)
+        values = raster_values(part, y0 + y, table, thresholds, deep_black, ink, rich_black)
         for c in range(4):
             data[c, y:y + STRIP] = pack(values[c])
     return data
 
 
-def rip(rgb, table, ydpi, thresholds=None, deep_black=None):
+def rip(rgb, table, ydpi, thresholds=None, deep_black=None, ink=inks.ALL, rich_black=True):
     """(lines, width, 3) uint8 RGB at 360 x ydpi dpi -> Raster."""
     if thresholds is None:
         thresholds = bluenoise.matrix()
-    return Raster(raster_block(rgb, 0, table, thresholds, deep_black), rgb.shape[1], ydpi)
+    return Raster(raster_block(rgb, 0, table, thresholds, deep_black, ink, rich_black), rgb.shape[1], ydpi,
+                  rich_black_done=ink != inks.ALL)
 
 
 class StreamRaster:
@@ -112,8 +146,10 @@ class StreamRaster:
     colours = 4
     KEEP = 4
 
-    def __init__(self, source, table, ydpi, thresholds=None, deep_black=None, workers=None):
+    def __init__(self, source, table, ydpi, thresholds=None, deep_black=None, workers=None, ink=inks.ALL,
+                 rich_black=True):
         self.source, self.table, self.ydpi, self.deep_black = source, table, ydpi, deep_black
+        self.ink, self.rich_black, self.rich_black_done = ink, rich_black, ink != inks.ALL
         self.thresholds = bluenoise.matrix() if thresholds is None else thresholds
         self.width, self.height = source.width, source.height
         self.bytes_per_plane = (self.width * 2 + 7) // 8
@@ -129,7 +165,7 @@ class StreamRaster:
 
     def _block(self, y0):
         rgb = self.source.strip(y0, min(BAND, self.height - y0))
-        return raster_block(rgb, y0, self.table, self.thresholds, self.deep_black)
+        return raster_block(rgb, y0, self.table, self.thresholds, self.deep_black, self.ink, self.rich_black)
 
     def _band(self, y0):
         while self._next < min(self.height, y0 + (self.ahead + 1) * BAND):
@@ -155,4 +191,4 @@ class StreamRaster:
         for y0 in range(0, self.height, BAND):
             block = self._block(y0)
             data[:, y0:y0 + block.shape[1]] = block
-        return Raster(data, self.width, self.ydpi)
+        return Raster(data, self.width, self.ydpi, self.rich_black_done)

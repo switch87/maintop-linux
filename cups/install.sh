@@ -33,7 +33,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     rm -rf "$LIB"
     restart_cups
     echo "removed the queue $QUEUE, the filter, the backend and $LIB"
-    echo "kept the colour tables in $ETC (remove them yourself if you no longer need them)"
+    echo "kept the colour tables and the media in $ETC (remove them yourself if you no longer need them)"
     exit 0
 fi
 
@@ -45,6 +45,16 @@ if ! ls "$TABLES"/*-i*.npz >/dev/null 2>&1; then
 fi
 
 install -d "$LIB/xhg" "$ETC/colour"
+MEDIA="$ETC/media.json"                           # the ink settings per medium, kept by xhgcal
+if [ ! -e "$MEDIA" ]; then
+    OWN="$USER_HOME/.local/share/maintop-linux/media.json"
+    if [ -f "$OWN" ]; then install -m 644 "$OWN" "$MEDIA"; else echo "[]" > "$MEDIA"; fi
+    chmod 644 "$MEDIA"                            # the filter runs as another user
+    chown "${SUDO_USER:-root}" "$MEDIA"
+fi
+PPD=$(mktemp)
+trap 'rm -f "$PPD"' EXIT                          # before CUPS restarts: it reads the queue's defaults
+PYTHONDONTWRITEBYTECODE=1 XHG_MEDIA="$MEDIA" python3 "$REPO/native/xhgprint" media --ppd "$PPD"
 for f in "$REPO"/native/xhg/*.py; do
     install -m 644 "$f" "$LIB/xhg/"
 done
@@ -56,6 +66,6 @@ rm -f "$ETC"/colour/*.npz                         # one table per resolution and
 for t in "$TABLES"/*-i*.npz; do
     install -m 644 "$t" "$ETC/colour/"
 done
-lpadmin -p "$QUEUE" -E -v xhg://XP600 -P "$REPO/cups/xp600-maintop-linux.ppd" \
+lpadmin -p "$QUEUE" -E -v xhg://XP600 -P "$PPD" \
     -D "XP600 eco-solvent (maintop-linux)"
 echo "installed the queue $QUEUE (xhg://XP600)"

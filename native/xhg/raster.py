@@ -42,8 +42,10 @@ class Raster:
     xdpi = 360
     colours = 4
 
-    def __init__(self, data, width, ydpi):
-        """data: (4, lines, bytes_per_plane) uint8, packed with pack()."""
+    def __init__(self, data, width, ydpi, rich_black_done=False):
+        """data: (4, lines, bytes_per_plane) uint8, packed with pack(). rich_black_done says
+        that C, M and Y under full black are in it already, so convert() must not add them."""
+        self.rich_black_done = rich_black_done
         self.data = data
         self.width = width
         self.ydpi = ydpi

@@ -7,6 +7,7 @@ import sys
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["XHG_MEDIA"] = "/nonexistent/media.json"       # not the media of this computer
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
@@ -48,7 +49,7 @@ def test_window_shows_fields_by_tab(monkeypatch):
     w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS)
     w.refresh()
     tabs = [w.tabs.tabText(i) for i in range(w.tabs.count())]
-    assert tabs == ["Info"] + list(board.GROUPS)
+    assert tabs == ["Info"] + list(board.GROUPS) + ["Media"]
     assert texts(w.tabs.widget(1)) == ["410 1/180 in"]
     assert w.status.text() == "Read from the printer."
     table = w.tabs.widget(0).findChild(QtWidgets.QTableWidget) or w.tabs.widget(0)
@@ -242,3 +243,132 @@ def test_bidir_box_in_dutch(monkeypatch):
     assert w.bidir_print.text() == "BI-DIR-patroon printen..."
     assert w.bidir_help.text() in i18n.NL.values()
     assert i18n.tr(board.IDLE, "nl") != board.IDLE
+
+
+# -- media --------------------------------------------------------------------
+from xhg import media                        # noqa: E402
+from xhg.gui.media import MediaPage, drops_per_pixel          # noqa: E402
+
+PAPER, WOOL = media.Medium("Paper", 4, black=0.25), media.Medium("Wool", deep_black=True)
+
+
+def media_page(tmp_path, monkeypatch, known=(PAPER, WOOL), answer=True, **kw):
+    """A MediaPage on a file with these media, and what it said, asked and sent to the queue."""
+    monkeypatch.setenv("LANGUAGE", "en")
+    file = tmp_path / "media.json"
+    media.save(known, file)
+    said, asked, queued = [], [], []
+    page = MediaPage(said.append, now, lambda text: asked.append(text) or answer, queued.append, file=file, **kw)
+    return page, file, said, asked, queued
+
+
+def test_media_page_shows_and_saves_a_medium(tmp_path, monkeypatch):
+    page, file, said, _, queued = media_page(tmp_path, monkeypatch)
+    assert [page.pick.itemText(i) for i in range(page.pick.count())] == ["Standard", "Paper", "Wool"]
+    assert not page.settings.isEnabled() and not page.delete.isEnabled()      # Standard stays as it is
+    page.pick.setCurrentIndex(1)
+    assert page.settings.isEnabled() and page.intensity.currentData() == 4
+    assert page.spins["black"].value() == 0.25 and not page.save.isEnabled()
+    page.spins["m"].setValue(0.8)
+    page.deep_black.setChecked(True)
+    assert page.save.isEnabled()
+    page.save.click()
+    changed = media.Medium("Paper", 4, black=0.25, m=0.8, deep_black=True)
+    assert media.load(file) == [changed, WOOL] and said == ["Paper saved."] and not page.save.isEnabled()
+    assert page.pick.currentText() == "Paper" and queued == []                # the names did not change
+
+
+def test_media_page_keeps_a_value_with_more_decimals(tmp_path, monkeypatch):
+    fine = media.Medium("Fine", 2.5, black=0.333)
+    page, file, *_ = media_page(tmp_path, monkeypatch, [fine])
+    page.pick.setCurrentIndex(1)
+    assert page.edited() == fine and not page.save.isEnabled()
+
+
+def test_media_page_asks_before_it_drops_changes(tmp_path, monkeypatch):
+    for answer, black in ((True, 0.5), (False, 0.25)):
+        page, file, _, asked, _ = media_page(tmp_path, monkeypatch, answer=answer)
+        page.pick.setCurrentIndex(1)
+        page.spins["black"].setValue(0.5)
+        page.pick.setCurrentIndex(2)
+        assert asked == ["Save the changes to Paper?"] and page.pick.currentText() == "Wool"
+        assert media.load(file)[0].black == black and page.deep_black.isChecked()
+
+
+def test_media_page_adds_and_deletes_a_medium(tmp_path, monkeypatch):
+    page, file, said, asked, queued = media_page(tmp_path, monkeypatch, ask_name=lambda: "Vinyl")
+    page.pick.setCurrentIndex(1)
+    page.new.click()                                         # starts as the one that is shown
+    vinyl = media.Medium("Vinyl", 4, black=0.25)
+    assert media.load(file) == [PAPER, WOOL, vinyl] and queued == [[PAPER, WOOL, vinyl]]
+    assert page.pick.currentText() == "Vinyl" and said[-1] == "The media are in the print dialog."
+    page.new.click()                                         # the name is there already
+    assert len(media.load(file)) == 3 and said[-1] == "there is already a medium Vinyl"
+    page.delete.click()
+    assert asked == ["Delete the medium Vinyl?"] and media.load(file) == [PAPER, WOOL]
+    assert queued[-1] == [PAPER, WOOL] and page.pick.currentText() == "Standard"
+
+
+def test_media_page_says_when_the_queue_did_not_change(tmp_path, monkeypatch):
+    page, file, said, *_ = media_page(tmp_path, monkeypatch, ask_name=lambda: "Vinyl")
+
+    def refuse(known):
+        raise RuntimeError("no permission to change the print queue")
+    page.update_queue = refuse
+    page.new.click()
+    assert len(media.load(file)) == 3
+    assert said[-1] == "Saved, but not in the print dialog yet: no permission to change the print queue"
+
+
+def test_media_page_leaves_a_broken_file_alone(tmp_path, monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    file = tmp_path / "media.json"
+    file.write_text("{")
+    said = []
+    page = MediaPage(said.append, now, lambda text: True, file=file)
+    assert not page.isEnabled() and "cannot read" in said[0] and file.read_text() == "{"
+
+
+def test_media_page_prints_the_ink_test(tmp_path, monkeypatch):
+    printed = []
+    page, _, said, asked, _ = media_page(tmp_path, monkeypatch, print_test=printed.append)
+    page.pick.setCurrentIndex(1)
+    page.intensity.setCurrentIndex(2)                        # not saved: the sheet has it anyway
+    page.test.click()
+    assert printed[0].intensity == 3 and "Intensity 3" in asked[0] and said[-1] == "Ink test printed."
+
+
+def test_drops_per_pixel_follow_the_settings(tmp_path, monkeypatch):
+    import numpy as np
+    from xhg import chart
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert drops_per_pixel(PAPER) == []                      # no colour table
+    table = np.zeros((17, 17, 17, 4, 3), np.float32)
+    table[0, 0, 0, 0, 2] = 1
+    chart.save_table(chart.default_table(1080, 4), table, 1080, "test")
+    name, before, after = drops_per_pixel(PAPER)[0]
+    assert (name, round(before, 2), round(after, 2)) == ("Black", 8, 3.5)
+    grey = drops_per_pixel(media.Medium("Wool", 4, deep_black=True))[1]
+    assert grey == ("Dark grey", 0, 8)                       # deep black: full black ink, colour under it
+
+
+def test_window_keeps_the_edits_of_the_media_tab(tmp_path, monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    file = media.save([PAPER], tmp_path / "media.json")
+    w = MainWindow(lambda: {0x31: PAYLOAD}, run=now, fields=FIELDS, media_file=file)
+    w.media.pick.setCurrentIndex(1)
+    w.media.spins["y"].setValue(0.5)
+    w.refresh()
+    assert w.tabs.widget(w.tabs.count() - 1) is w.media and w.media.spins["y"].value() == 0.5
+
+
+def test_dutch_for_every_text_of_the_media_tab():
+    import re
+    from xhg import inktest
+    folder = os.path.join(os.path.dirname(HERE), "xhg", "gui", "media.py")
+    with open(folder) as f:
+        source = re.sub(r'"\s*\n\s*"', "", f.read())          # strings over several lines
+    texts = re.findall(r'tr\(\s*"([^"]+)"', source) + [row[0] for row in inktest.ROWS] + ["ink test", "no limit"]
+    from xhg.gui.media import COLOURS, SPINS
+    texts += [label for _, label in SPINS] + [name for name, _ in COLOURS]
+    assert len(texts) > 40 and [t for t in texts if t not in i18n.NL] == []

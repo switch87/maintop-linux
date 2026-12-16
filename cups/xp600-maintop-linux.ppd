@@ -84,9 +84,18 @@
 *Resolution 1080dpi/360 x 1080 dpi: "<</HWResolution[360 1080]>>setpagedevice"
 *CloseUI: *Resolution
 
+*% Medium: the ink settings of a medium (media.json); cups/install.sh and xhgcal add the
+*% media to this list. The options after it change one setting of the medium for one job.
+*OpenUI *XHGMedium/Medium: PickOne
+*OrderDependency: 22 AnySetup *XHGMedium
+*DefaultXHGMedium: Standard
+*XHGMedium Standard/Standard (like MainTop): ""
+*CloseUI: *XHGMedium
+
 *OpenUI *XHGIntensity/Ink amount (MainTop Intensity): PickOne
 *OrderDependency: 25 AnySetup *XHGIntensity
-*DefaultXHGIntensity: 2
+*DefaultXHGIntensity: Medium
+*XHGIntensity Medium/As the medium says: ""
 *XHGIntensity 1/1 (most ink): ""
 *XHGIntensity 2/2 (MainTop default): ""
 *XHGIntensity 3/3: ""
@@ -94,16 +103,111 @@
 *XHGIntensity 5/5 (least ink): ""
 *CloseUI: *XHGIntensity
 
-*OpenUI *XHGDeepBlack/Deep black (textile, more ink): Boolean
+*OpenUI *XHGBlack/Colour under black: PickOne
+*OrderDependency: 30 AnySetup *XHGBlack
+*DefaultXHGBlack: Medium
+*XHGBlack Medium/As the medium says: ""
+*XHGBlack 1/1 (like MainTop): ""
+*XHGBlack 0.9/0.9: ""
+*XHGBlack 0.8/0.8: ""
+*XHGBlack 0.7/0.7: ""
+*XHGBlack 0.6/0.6: ""
+*XHGBlack 0.5/0.5: ""
+*XHGBlack 0.4/0.4: ""
+*XHGBlack 0.3/0.3: ""
+*XHGBlack 0.2/0.2: ""
+*XHGBlack 0.1/0.1: ""
+*XHGBlack 0/0 (black ink only): ""
+*CloseUI: *XHGBlack
+
+*OpenUI *XHGFlowK/Black ink: PickOne
+*OrderDependency: 30 AnySetup *XHGFlowK
+*DefaultXHGFlowK: Medium
+*XHGFlowK Medium/As the medium says: ""
+*XHGFlowK 1/1 (all): ""
+*XHGFlowK 0.9/0.9: ""
+*XHGFlowK 0.8/0.8: ""
+*XHGFlowK 0.7/0.7: ""
+*XHGFlowK 0.6/0.6: ""
+*XHGFlowK 0.5/0.5: ""
+*XHGFlowK 0.4/0.4: ""
+*XHGFlowK 0.3/0.3: ""
+*XHGFlowK 0.2/0.2: ""
+*XHGFlowK 0.1/0.1: ""
+*XHGFlowK 0/0 (none): ""
+*CloseUI: *XHGFlowK
+
+*OpenUI *XHGFlowC/Cyan ink: PickOne
+*OrderDependency: 30 AnySetup *XHGFlowC
+*DefaultXHGFlowC: Medium
+*XHGFlowC Medium/As the medium says: ""
+*XHGFlowC 1/1 (all): ""
+*XHGFlowC 0.9/0.9: ""
+*XHGFlowC 0.8/0.8: ""
+*XHGFlowC 0.7/0.7: ""
+*XHGFlowC 0.6/0.6: ""
+*XHGFlowC 0.5/0.5: ""
+*XHGFlowC 0.4/0.4: ""
+*XHGFlowC 0.3/0.3: ""
+*XHGFlowC 0.2/0.2: ""
+*XHGFlowC 0.1/0.1: ""
+*XHGFlowC 0/0 (none): ""
+*CloseUI: *XHGFlowC
+
+*OpenUI *XHGFlowM/Magenta ink: PickOne
+*OrderDependency: 30 AnySetup *XHGFlowM
+*DefaultXHGFlowM: Medium
+*XHGFlowM Medium/As the medium says: ""
+*XHGFlowM 1/1 (all): ""
+*XHGFlowM 0.9/0.9: ""
+*XHGFlowM 0.8/0.8: ""
+*XHGFlowM 0.7/0.7: ""
+*XHGFlowM 0.6/0.6: ""
+*XHGFlowM 0.5/0.5: ""
+*XHGFlowM 0.4/0.4: ""
+*XHGFlowM 0.3/0.3: ""
+*XHGFlowM 0.2/0.2: ""
+*XHGFlowM 0.1/0.1: ""
+*XHGFlowM 0/0 (none): ""
+*CloseUI: *XHGFlowM
+
+*OpenUI *XHGFlowY/Yellow ink: PickOne
+*OrderDependency: 30 AnySetup *XHGFlowY
+*DefaultXHGFlowY: Medium
+*XHGFlowY Medium/As the medium says: ""
+*XHGFlowY 1/1 (all): ""
+*XHGFlowY 0.9/0.9: ""
+*XHGFlowY 0.8/0.8: ""
+*XHGFlowY 0.7/0.7: ""
+*XHGFlowY 0.6/0.6: ""
+*XHGFlowY 0.5/0.5: ""
+*XHGFlowY 0.4/0.4: ""
+*XHGFlowY 0.3/0.3: ""
+*XHGFlowY 0.2/0.2: ""
+*XHGFlowY 0.1/0.1: ""
+*XHGFlowY 0/0 (none): ""
+*CloseUI: *XHGFlowY
+
+*OpenUI *XHGLimit/Most ink in one place (drops a pixel): PickOne
+*OrderDependency: 30 AnySetup *XHGLimit
+*DefaultXHGLimit: Medium
+*XHGLimit Medium/As the medium says: ""
+*XHGLimit 0/No limit: ""
+*XHGLimit 10/10: ""
+*XHGLimit 9/9: ""
+*XHGLimit 8/8: ""
+*XHGLimit 7/7: ""
+*XHGLimit 6/6: ""
+*XHGLimit 5/5: ""
+*XHGLimit 4/4: ""
+*XHGLimit 3/3: ""
+*XHGLimit 2/2: ""
+*CloseUI: *XHGLimit
+
+*OpenUI *XHGDeepBlack/Deep black (textile, more ink): PickOne
 *OrderDependency: 30 AnySetup *XHGDeepBlack
-*DefaultXHGDeepBlack: False
+*DefaultXHGDeepBlack: Medium
+*XHGDeepBlack Medium/As the medium says: ""
 *XHGDeepBlack True/On: ""
 *XHGDeepBlack False/Off: ""
 *CloseUI: *XHGDeepBlack
-
-*OpenUI *XHGRichBlack/C, M and Y under full black (like MainTop): Boolean
-*OrderDependency: 30 AnySetup *XHGRichBlack
-*DefaultXHGRichBlack: True
-*XHGRichBlack True/On: ""
-*XHGRichBlack False/Off: ""
-*CloseUI: *XHGRichBlack

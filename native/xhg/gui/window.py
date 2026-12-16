@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QFileDialog, QFormLayout, QGroupBox, Q
 
 from .. import board, boardbackup
 from .i18n import tr
+from .media import MediaPage
 
 
 class _Relay(QObject):
@@ -37,7 +38,7 @@ def run_in_thread(fn, done):
 class MainWindow(QMainWindow):
     def __init__(self, read, run=run_in_thread, fields=None, print_origin_test=None, confirm=None,
                  backup_folder=None, choose_file=None, show_text=None, read_log=None, save_bidir=None,
-                 print_bidir=None):
+                 print_bidir=None, update_queue=None, print_ink_test=None, media_file=None):
         super().__init__()
         self.read, self.run = read, run
         self.write_bidir, self.print_bidir = save_bidir, print_bidir
@@ -74,6 +75,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.tabs)
         self.setCentralWidget(body)
         self._relay = self._print_relay = self._bidir_relay = None
+        self.media = MediaPage(self.status.setText, run, self.confirm, update_queue, print_ink_test,
+                               file=media_file)
         self.show_blocks({})
 
     def refresh(self):
@@ -102,6 +105,7 @@ class MainWindow(QMainWindow):
                 note.setWordWrap(True)
                 extras.append(note)
             self.tabs.addTab(self._group_tab(rows, extras), tr(group))
+        self.tabs.addTab(self.media, tr("Media"))          # the same page every time: it may have edits
         self.tabs.setCurrentIndex(max(current, 0))
 
     def _group_tab(self, rows, extras=()):

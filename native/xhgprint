@@ -18,6 +18,9 @@
                                      turn a PDF, SVG, PNG, JPEG or TIFF into a job file
   xhgprint go FILE [--width MM] [--dpi 720|1080]
                                      rasterise and print in one go, while it is made (asks first)
+  xhgprint media [--ppd FILE]        list the media (named ink settings), or write the PPD with them
+  xhgprint inktest [--medium NAME] [-o JOB.xhg]
+                                     print every ink setting in steps (asks first), or write the job file
   xhgprint queries CAPTURE.bin [--all]
                                      list the queries and settings in a capture, with the answers
   xhgprint verify CAPTURE.bin        offline self-test: rebuild every job of the capture
@@ -40,6 +43,10 @@ from xhg import protocol as P                       # noqa: E402
 from xhg.capture import jobs                         # noqa: E402
 from xhg.jobfile import Job                          # noqa: E402
 from xhg.sender import Sender                        # noqa: E402
+
+INK_HELP = {"black": "C, M and Y under full black: 1 as MainTop, 0 black ink only",
+            "k": "black ink, 0 .. 1", "c": "cyan ink, 0 .. 1", "m": "magenta ink, 0 .. 1",
+            "y": "yellow ink, 0 .. 1", "limit": "most drops a pixel, 0 no limit"}
 
 
 class Replay:
@@ -155,11 +162,21 @@ def cmd_measure(a):
     print(f"{out}: colour table for 360 x {mrl.ydpi} dpi, Intensity {a.intensity:g}")
 
 
-def _colour_table(a):
+def _medium(a):
+    """The medium that was asked for, with the settings given on the command line."""
+    from xhg import media
+    changes = {"intensity": a.intensity} | {name: getattr(a, name, None) for name in INK_HELP}
+    try:
+        return media.change(media.find(a.medium, media.load()), **changes)
+    except media.MediaError as e:
+        sys.exit(f"xhgprint: {e}")
+
+
+def _colour_table(a, intensity):
     from xhg import chart
-    path = a.table or chart.default_table(a.dpi, a.intensity)
+    path = a.table or chart.default_table(a.dpi, intensity)
     if not os.path.exists(path):
-        sys.exit(f"xhgprint: no colour table for 360 x {a.dpi} dpi at Intensity {a.intensity:g} "
+        sys.exit(f"xhgprint: no colour table for 360 x {a.dpi} dpi at Intensity {intensity:g} "
                  f"at {path}; see native/README.md, 'Colour table'")
     table, ydpi = chart.load_table(path)
     if ydpi != a.dpi:
@@ -169,12 +186,16 @@ def _colour_table(a):
 
 def _raster(a):
     from xhg import rip, sources
-    table = _colour_table(a)
+    medium = _medium(a)
+    table = _colour_table(a, medium.intensity)
     try:
         src = sources.open_source(a.file, a.dpi, a.width, a.page)
     except (sources.SourceError, OSError) as e:
         sys.exit(f"xhgprint: cannot read {a.file}: {e}")
-    raster = rip.StreamRaster(src, table, a.dpi, deep_black=a.deep_black)
+    deep_black = rip.DEEP_BLACK if a.deep_black is None and medium.deep_black else a.deep_black
+    raster = rip.StreamRaster(src, table, a.dpi, deep_black=deep_black, ink=medium.ink,
+                              rich_black=not a.no_rich_black)
+    print(f"{medium.name}: {medium}")
     print(f"{a.file}: {raster.width} x {raster.height} pixels at 360 x {a.dpi} dpi "
           f"({raster.width * 25.4 / 360:.1f} x {raster.height * 25.4 / a.dpi:.1f} mm)")
     return src, raster
@@ -209,6 +230,35 @@ def cmd_go(a):
     finally:
         raster.close()
         src.close()
+
+
+def cmd_media(a):
+    from xhg import cupsqueue, media
+    try:
+        known = media.load()
+        if a.ppd:
+            cupsqueue.save_ppd(known, a.ppd)
+            return
+    except media.MediaError as e:
+        sys.exit(f"xhgprint: {e}")
+    print(f"{media.path()}:")
+    for medium in [media.STANDARD, *known]:
+        print(f"  {medium.name}: {medium}")
+
+
+def cmd_inktest(a):
+    from xhg import inktest
+    from xhg.convert import convert
+    medium = _medium(a)
+    title = f"{medium.name}, Intensity {medium.intensity:g}, 360 x {a.dpi} dpi"
+    raster = inktest.make(_colour_table(a, medium.intensity), a.dpi, title)
+    job = convert(raster, source=f"ink test: {title}")
+    print(f"ink test: {title}, {inktest.WIDTH} x {inktest.HEIGHT} mm, {describe(job)}")
+    if a.output:
+        job.save(a.output)
+        return
+    _confirm(a)
+    _send(job)
 
 
 def cmd_verify(a):
@@ -307,14 +357,22 @@ def _send(job):
         printer.close()
 
 
+def _medium_arguments(p):
+    p.add_argument("--medium", default="Standard", help="the medium's ink settings (xhgprint media lists them)")
+    p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
+    p.add_argument("--intensity", type=float,
+                   help="MainTop's Intensity: 1 (most ink) .. 5 (least ink), default the medium's (2 for "
+                        "Standard); needs its colour table")
+    p.add_argument("--table", help="colour table (default: the one for --dpi and --intensity)")
+
+
 def _rip_arguments(p):
     p.add_argument("file", help="PDF, SVG, PNG, JPEG or TIFF")
+    _medium_arguments(p)
+    for name, text in INK_HELP.items():
+        p.add_argument(f"--{name}", type=float, metavar="N", help=f"{text} (default the medium's)")
     p.add_argument("--width", type=float, help="width on the media in mm (default: the file's own size)")
-    p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
     p.add_argument("--page", type=int, default=1, help="page of a PDF (default 1)")
-    p.add_argument("--intensity", type=float, default=2,
-                   help="MainTop's Intensity: 1 (most ink) .. 5 (least ink), default 2; needs its colour table")
-    p.add_argument("--table", help="colour table (default: the one for --dpi and --intensity)")
     p.add_argument("--deep-black", type=int, nargs="?", const=64, metavar="N",
                    help="full black ink where R, G and B are all at most N (default 64)")
     p.add_argument("--no-rich-black", action="store_true",
@@ -363,6 +421,14 @@ def main():
     _rip_arguments(p)
     p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
     p.set_defaults(fn=cmd_go)
+    p = sub.add_parser("media")
+    p.add_argument("--ppd", metavar="FILE", help="write the queue's PPD with the media in it")
+    p.set_defaults(fn=cmd_media)
+    p = sub.add_parser("inktest")
+    _medium_arguments(p)
+    p.add_argument("-o", "--output", help="write a job file instead of printing")
+    p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.set_defaults(fn=cmd_inktest)
     p = sub.add_parser("queries")
     p.add_argument("capture")
     p.add_argument("--all", action="store_true", help="also list job commands")

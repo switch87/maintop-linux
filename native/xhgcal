@@ -4,7 +4,8 @@
 """xhgcal: the calibration tool of maintop-linux, without Wine - EXPERIMENTAL.
 
 It reads and shows the board's parameters, prints the origin test and the BI-DIR pattern, and
-saves BI-DIR (with a backup first) when asked. The printer is opened only while reading,
+saves BI-DIR (with a backup first) when asked. On the Media tab it keeps the ink settings of
+each medium (media.json) and puts their names in the print dialog. The printer is opened only while reading,
 printing or saving, so MainTop, the calibration tool and CUPS can use it the rest of the time
 (one program at a time).
 """
@@ -56,23 +57,32 @@ def print_bidir():
         sender.run(bidir.pattern(job, board.field("bidir_high").value(blocks)))
 
 
-def print_origin_test():
-    """Print native/pages/origin-test.svg with xhgprint go (360 x 1080 dpi, Intensity 4, black only)."""
-    done = subprocess.run([sys.executable, os.path.join(HERE, "xhgprint"), "go",
-                           os.path.join(HERE, "pages", "origin-test.svg"), "--dpi", "1080",
-                           "--intensity", "4", "--no-rich-black", "--yes"], capture_output=True, text=True)
+def _xhgprint(command, *args):
+    done = subprocess.run([sys.executable, os.path.join(HERE, "xhgprint"), command, *args, "--dpi", "1080",
+                           "--yes"], capture_output=True, text=True)
     if done.returncode:
         lines = (done.stderr or done.stdout).strip().splitlines()
-        raise RuntimeError(lines[-1] if lines else f"xhgprint go failed ({done.returncode})")
+        raise RuntimeError(lines[-1] if lines else f"xhgprint {command} failed ({done.returncode})")
+
+
+def print_origin_test():
+    """Print native/pages/origin-test.svg with xhgprint go (360 x 1080 dpi, Intensity 4, black only)."""
+    _xhgprint("go", os.path.join(HERE, "pages", "origin-test.svg"), "--intensity", "4", "--no-rich-black")
+
+
+def print_ink_test(medium):
+    """Print the ink test at the medium's Intensity, which may not be saved yet."""
+    _xhgprint("inktest", "--medium", medium.name, "--intensity", f"{medium.intensity:g}")
 
 
 def main():
     from PySide6.QtWidgets import QApplication
-    from xhg import bidir
+    from xhg import bidir, cupsqueue
     from xhg.gui.window import MainWindow
     app = QApplication(sys.argv)
     window = MainWindow(read, print_origin_test=print_origin_test, read_log=read_log, save_bidir=save_bidir,
-                        print_bidir=print_bidir if bidir.pattern_path().exists() else None)
+                        print_bidir=print_bidir if bidir.pattern_path().exists() else None,
+                        update_queue=cupsqueue.update, print_ink_test=print_ink_test)
     window.resize(900, 640)
     window.show()
     window.refresh()

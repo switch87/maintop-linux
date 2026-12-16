@@ -20,7 +20,8 @@ Intensity setting at 2.
   one column in each row), value 3 all four. Where a choice is made, it is
   pseudo-random. Passes alternate left to right and right to left.
 - rich_black=True does what MainTop does: under K = 3, C, M and Y become at
-  least 2 (value | 2).
+  least 2 (value | 2), unless the raster says that it did so itself
+  (rich_black_done, see ink.py).
 """
 import functools
 import random
@@ -280,6 +281,7 @@ def _check(mrl):
 def _passes(mrl, rich_black, res):
     """The passes as (OP_PASS payload, data), made one at a time. A data pass is held
     back until the next one is made, because its command names where that one starts."""
+    rich_black = rich_black and not getattr(mrl, "rich_black_done", False)
     lines = _Lines(mrl)
     pending, skipped, number, made = None, 0, 0, 0
     for q in range(1, (len(lines) - 1 + res.reach) // FEED + 1):

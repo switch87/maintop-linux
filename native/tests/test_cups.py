@@ -20,6 +20,8 @@ from xhg.convert import convert            # noqa: E402
 from test_convert import image, random_pixels   # noqa: E402
 from test_protocol import FakeBoard, small_job   # noqa: E402
 
+ENV = {"XHG_MEDIA": "/nonexistent/media.json"}       # not the media of the computer the tests run on
+
 
 def test_stream_round_trip():
     a = convert(image(30, 300, random_pixels(30, 300, seed=9)), job_id=1)
@@ -61,7 +63,7 @@ def test_filter_takes_the_table_of_the_intensity(tmp_path):
     pdf, tables = make_pdf(tmp_path, SVG), save_tables(tmp_path / "colour")
     out, err = io.BytesIO(), io.StringIO()
     assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "XHGIntensity=5", str(pdf)], io.BytesIO(), out,
-                           err, tables=tables, environ={}) == 0
+                           err, tables=tables, environ=ENV) == 0
     assert out.getvalue() == b"" and "empty" in err.getvalue()      # the Intensity 5 table has no ink
 
 
@@ -70,7 +72,7 @@ def test_filter_turns_a_pdf_into_a_stream(tmp_path):
     pdf, tables = make_pdf(tmp_path, SVG), save_tables(tmp_path / "colour")
     out, err = io.BytesIO(), io.StringIO()
     rc = cupsfilter.main(["xhgrip", "1", "gert", "test", "1", "Resolution=720dpi", str(pdf)],
-                         io.BytesIO(), out, err, tables=tables, environ={})
+                         io.BytesIO(), out, err, tables=tables, environ=ENV)
     assert rc == 0, err.getvalue()
     out.seek(0)
     jobs = [(j.setup, list(j.passes)) for j in jobfile.read_stream(out)]
@@ -85,7 +87,7 @@ def test_filter_reads_stdin_and_the_ppd_default(tmp_path):
     ppd.write_text("*DefaultResolution: 720dpi\n")
     out = io.BytesIO()
     rc = cupsfilter.main(["xhgrip", "1", "gert", "test", "1", ""], io.BytesIO(pdf.read_bytes()), out,
-                         io.StringIO(), tables=tables, environ={"PPD": str(ppd)})
+                         io.StringIO(), tables=tables, environ={**ENV, "PPD": str(ppd)})
     out.seek(0)
     job = next(jobfile.read_stream(out))
     assert rc == 0 and struct.unpack_from("<H", job.setup[1], 18)[0] == 720
@@ -97,14 +99,66 @@ def test_filter_skips_empty_pages(tmp_path):
     pdf, tables = make_pdf(tmp_path, empty), save_tables(tmp_path / "colour")
     out, err = io.BytesIO(), io.StringIO()
     assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "", str(pdf)], io.BytesIO(), out, err,
-                           tables=tables, environ={}) == 0
+                           tables=tables, environ=ENV) == 0
     assert out.getvalue() == b"" and "empty" in err.getvalue()
+
+
+def run_filter(tmp_path, options, media, deep=False):
+    """(return code, drops a pixel of a black square, messages) for a job on the queue."""
+    (tmp_path / "media.json").write_text(media)
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "g", "t", "1", options, str(make_pdf(tmp_path, SVG))], io.BytesIO(),
+                         out, err, tables=save_tables(tmp_path / "colour"),
+                         environ={"XHG_MEDIA": str(tmp_path / "media.json")})
+    out.seek(0)
+    fired = sum(int(np.unpackbits(np.frombuffer(d, np.uint8)).sum())
+                for job in jobfile.read_stream(out) for _, d in job.passes)
+    return rc, fired / (10 / 25.4 * 360) / (10 / 25.4 * 1080), err.getvalue()
+
+
+MEDIA = '[{"name": "Dik papier", "black": 0.5}, {"name": "Niets", "intensity": 5}]'
+
+
+@tools
+@pytest.mark.parametrize("options, drops", [
+    ("", 8),                                                  # Standard: K 2 and C, M and Y 2 each
+    ("XHGMedium=Dik-papier", 5),
+    ("XHGMedium=Dik-papier XHGBlack=Medium XHGIntensity=Medium XHGDeepBlack=Medium", 5),
+    ("XHGMedium=Dik-papier XHGBlack=0.0", 2),                 # one setting changed for this job
+    ("XHGMedium=Dik-papier XHGFlowK=0.5", 4),
+    ("XHGLimit=4", 4),
+    ("XHGMedium=Niets XHGIntensity=2", 8),
+    ("XHGIntensity=2 XHGDeepBlack=False XHGRichBlack=False", 2),       # options of the old queue
+    ("noXHGDeepBlack noXHGRichBlack", 2),
+])
+def test_filter_prints_with_the_ink_of_the_medium(tmp_path, options, drops):
+    rc, got, err = run_filter(tmp_path, options, MEDIA)
+    assert rc == 0 and abs(got - drops) < 0.25, err
+
+
+@tools
+@pytest.mark.parametrize("options, media, message", [
+    ("XHGMedium=Vinyl", MEDIA, "ERROR: there is no medium Vinyl"),
+    ("XHGBlack=much", MEDIA, "ERROR: XHGBlack must be a number"),
+    ("XHGBlack=7", MEDIA, "ERROR: Standard: black must be from 0 to 1"),
+    ("", "not json", "ERROR: cannot read"),
+])
+def test_filter_prints_nothing_when_the_ink_is_not_clear(tmp_path, options, media, message):
+    rc, got, err = run_filter(tmp_path, options, media)
+    assert rc == 1 and got == 0 and err.startswith(message)
+
+
+def test_filter_and_queue_agree_on_the_options():
+    ppd = os.path.join(os.path.dirname(os.path.dirname(HERE)), "cups", "xp600-maintop-linux.ppd")
+    defaults = cupsfilter.ppd_defaults(ppd)
+    assert {k: v for k, v in cupsfilter.DEFAULTS.items() if k != "XHGRichBlack"} == \
+        {k: defaults[k] for k in cupsfilter.DEFAULTS if k != "XHGRichBlack"}
 
 
 def test_filter_needs_the_colour_table(tmp_path):
     err = io.StringIO()
     assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "", "x.pdf"], io.BytesIO(), io.BytesIO(), err,
-                           tables=str(tmp_path), environ={}) == 1
+                           tables=str(tmp_path), environ=ENV) == 1
     assert err.getvalue().startswith("ERROR: no colour table")
 
 

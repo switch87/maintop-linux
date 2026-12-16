@@ -7,8 +7,11 @@ the PDF that CUPS prepared (application/vnd.cups-pdf: page size, page ranges and
 already applied, so copies is not used here). Each page is rasterised at its own size
 with the colour table in /etc/maintop-linux/colour and written as one job, pass by
 pass, so the backend can print while the next passes are made. Options (from the job,
-or the queue's PPD): Resolution (720dpi, 1080dpi), XHGIntensity (MainTop's Intensity:
-1 most ink .. 5 least ink, default 2), XHGDeepBlack, XHGRichBlack.
+or the queue's PPD): Resolution (720dpi, 1080dpi) and XHGMedium, a medium of media.json.
+One setting of the medium can be changed for the job: XHGIntensity (MainTop's Intensity: 1
+most ink .. 5 least ink), XHGBlack, XHGFlowK, XHGFlowC, XHGFlowM, XHGFlowY (0 .. 1),
+XHGLimit (drops a pixel, 0 = none) and XHGDeepBlack; "Medium" leaves it as it is.
+XHGRichBlack=False leaves out the C, M and Y that MainTop adds under full black.
 """
 import itertools
 import os
@@ -18,7 +21,10 @@ import subprocess
 import tempfile
 
 TABLES = "/etc/maintop-linux/colour"
-DEFAULTS = {"Resolution": "1080dpi", "XHGIntensity": "2", "XHGDeepBlack": "False", "XHGRichBlack": "True"}
+SETTINGS = {"XHGIntensity": "intensity", "XHGBlack": "black", "XHGFlowK": "k", "XHGFlowC": "c",
+            "XHGFlowM": "m", "XHGFlowY": "y", "XHGLimit": "limit", "XHGDeepBlack": "deep_black"}
+DEFAULTS = {"Resolution": "1080dpi", "XHGMedium": "Standard", "XHGRichBlack": "True",
+            **{option: "Medium" for option in SETTINGS}}
 
 
 def ppd_defaults(path):
@@ -53,6 +59,21 @@ def _true(value):
     return value.lower() in ("true", "on", "yes", "1")
 
 
+def job_medium(opts, known):
+    """The medium of the job, with the settings that the job changes."""
+    from . import media
+    changes = {}
+    for option, setting in SETTINGS.items():
+        value = opts[option]
+        if value.lower() == "medium":
+            continue
+        try:
+            changes[setting] = _true(value) if setting == "deep_black" else float(value)
+        except ValueError:
+            raise media.MediaError(f"{option} must be a number, not {value}") from None
+    return media.change(media.find(opts["XHGMedium"], known), **changes)
+
+
 def pdf_pages(path):
     out = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True)
     m = re.search(r"^Pages:\s+(\d+)", out.stdout, re.M)
@@ -60,7 +81,7 @@ def pdf_pages(path):
 
 
 def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
-    from . import chart, rip, sources
+    from . import chart, media, rip, sources
     from .convert import ConvertError, stream
     from .jobfile import write_stream
     if len(argv) not in (6, 7):
@@ -68,14 +89,19 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         return 1
     opts = job_options(argv[5], environ.get("PPD"))
     ydpi = 720 if opts["Resolution"].startswith("720") else 1080
-    deep = 64 if _true(opts["XHGDeepBlack"]) else None
     rich = _true(opts["XHGRichBlack"])
-    intensity = float(opts["XHGIntensity"])
+    try:
+        medium = job_medium(opts, media.load(media.path(environ)))
+    except media.MediaError as e:
+        stderr.write(f"ERROR: {e}\n")
+        return 1
+    deep, intensity = rip.DEEP_BLACK if medium.deep_black else None, medium.intensity
     path = os.path.join(tables, chart.table_name(ydpi, intensity))
     if not os.path.exists(path):
         stderr.write(f"ERROR: no colour table for 360 x {ydpi} dpi at Intensity {intensity:g} "
                      f"at {path}; install it with cups/install.sh\n")
         return 1
+    stderr.write(f"INFO: {medium.name}: {medium}\n")
     table, _ = chart.load_table(path)
     with tempfile.TemporaryDirectory(prefix="xhgrip-") as tmp:
         pdf = argv[6] if len(argv) == 7 else os.path.join(tmp, "job.pdf")
@@ -90,7 +116,7 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
             stderr.write(f"INFO: rasterising page {page} of {pages}\n")
             stderr.flush()
             src = sources.PdfSource(pdf, ydpi, None, page)
-            raster = rip.StreamRaster(src, table, ydpi, deep_black=deep)
+            raster = rip.StreamRaster(src, table, ydpi, deep_black=deep, ink=medium.ink, rich_black=rich)
             try:
                 job = stream(raster, rich_black=rich, source=f"{argv[3]} page {page}")
                 passes = iter(job.passes)
