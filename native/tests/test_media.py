@@ -28,16 +28,31 @@ def test_media_survive_the_file(tmp_path):
         {"name": "Wol", "deep_black": True}]
 
 
-def test_save_writes_in_place(tmp_path):
-    # in /etc only the file belongs to the user, not the folder
-    file = tmp_path / "media.json"
-    file.write_text("[]")
-    tmp_path.chmod(0o500)
+def test_a_save_that_fails_keeps_the_old_media(tmp_path, monkeypatch):
+    file = media.save([PAPER], tmp_path / "media.json")
+
+    def full(fd):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(os, "fsync", full)
+    with pytest.raises(OSError, match="No space"):
+        media.save([PAPER, WOOL], file)
+    assert media.load(file) == [PAPER] and os.listdir(tmp_path) == ["media.json"]
+
+
+def test_the_print_filter_may_read_what_is_saved(tmp_path):
+    old = os.umask(0o077)
     try:
-        media.save([PAPER], file)
+        file = media.save([PAPER], tmp_path / "media.json")
     finally:
-        tmp_path.chmod(0o700)
-    assert media.load(file) == [PAPER]
+        os.umask(old)
+    assert file.stat().st_mode & 0o777 == 0o644
+
+
+def test_save_follows_a_link(tmp_path):
+    (tmp_path / "real.json").write_text("[]")
+    (tmp_path / "media.json").symlink_to("real.json")
+    media.save([PAPER], tmp_path / "media.json")
+    assert (tmp_path / "media.json").is_symlink() and media.load(tmp_path / "real.json") == [PAPER]
 
 
 @pytest.mark.parametrize("text, message", [
@@ -51,6 +66,9 @@ def test_save_writes_in_place(tmp_path):
     ('[{"name": "x", "deep_black": 1}]', "x: deep_black must be true or false"),
     ('[{"name": "!"}]', "needs a name"),
     ('[{"name": 3}]', "needs a name"),
+    ('[{"name": "custom"}]', "cannot be called custom"),              # a word of its own in a PPD
+    ('[{"name": "a\\tb"}]', "cannot be called"),
+    (json.dumps([{"name": "x" * 61}]), "at most 60 characters"),
     ('[{"name": "a b"}, {"name": "A-B"}]', "already a medium a b"),
     ('[{"name": "standard"}]', "already a medium Standard"),
 ])

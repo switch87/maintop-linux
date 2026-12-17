@@ -31,7 +31,7 @@ def queue(tmp_path, monkeypatch):
 
 def test_update_sends_the_names_and_keeps_the_defaults(queue):
     folder = queue(NEW.format("Standard *Paper"))
-    cupsqueue.update([PAPER, WOOL])
+    assert cupsqueue.update([PAPER, WOOL]) is True
     assert f"{folder}/lpadmin -p XP600 -P " in (folder / "asked").read_text()
     assert "*XHGMedium Wool/Wool:" in (folder / "new.ppd").read_text(encoding="latin-1")
     defaults = cupsfilter.ppd_defaults(folder / "new.ppd")
@@ -44,9 +44,19 @@ def test_a_default_that_is_gone_becomes_standard(queue):
     assert cupsfilter.ppd_defaults(folder / "new.ppd")["XHGMedium"] == "Standard"
 
 
+def test_the_users_own_defaults_stay_out_of_the_queue(queue, tmp_path, monkeypatch):
+    # lpoptions mixes ~/.cups/lpoptions in, and the PPD is everybody's
+    folder = queue("")
+    (folder / "lpoptions").write_text('#!/bin/sh\n[ -e "$HOME/.cups/lpoptions" ] && echo "Resolution/R: *720dpi 1080dpi"\n')
+    (tmp_path / "home" / ".cups").mkdir(parents=True)
+    (tmp_path / "home" / ".cups" / "lpoptions").write_text("Default XP600 Resolution=720dpi\n")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    assert cupsqueue.options() == {}
+
+
 def test_update_asks_nothing_when_the_names_are_there(queue):
     folder = queue(NEW.format("*Standard Wool Paper"))
-    cupsqueue.update([PAPER, WOOL])
+    assert cupsqueue.update([PAPER, WOOL]) is False
     assert not (folder / "new.ppd").exists()
 
 

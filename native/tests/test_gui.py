@@ -258,7 +258,16 @@ def media_page(tmp_path, monkeypatch, known=(PAPER, WOOL), answer=True, **kw):
     file = tmp_path / "media.json"
     media.save(known, file)
     said, asked, queued = [], [], []
-    page = MediaPage(said.append, now, lambda text: asked.append(text) or answer, queued.append, file=file, **kw)
+    names = {m.name for m in known}
+
+    def update_queue(new):                                   # like cupsqueue.update
+        if {m.name for m in new} == names:
+            return False
+        names.clear()
+        names.update(m.name for m in new)
+        queued.append(new)
+        return True
+    page = MediaPage(said.append, now, lambda text: asked.append(text) or answer, update_queue, file=file, **kw)
     return page, file, said, asked, queued
 
 
@@ -309,6 +318,76 @@ def test_media_page_adds_and_deletes_a_medium(tmp_path, monkeypatch):
     assert queued[-1] == [PAPER, WOOL] and page.pick.currentText() == "Standard"
 
 
+def test_media_page_keeps_the_edits_when_saving_fails(tmp_path, monkeypatch):
+    page, file, said, *_ = media_page(tmp_path, monkeypatch)
+    page.pick.setCurrentIndex(1)
+    page.spins["black"].setValue(0.6)
+
+    def full(*a):
+        raise OSError("disk full")
+    monkeypatch.setattr(media, "save", full)
+    page.pick.setCurrentIndex(2)                             # asks, "yes", and then it fails
+    assert page.pick.currentText() == "Paper" and page.spins["black"].value() == 0.6
+    assert said[-1] == "disk full" and page.save.isEnabled()
+
+
+def test_media_page_keeps_a_medium_that_another_program_added(tmp_path, monkeypatch):
+    page, file, *_ = media_page(tmp_path, monkeypatch, ask_name=lambda: "Vinyl")
+    canvas, card = media.Medium("Canvas"), media.Medium("Card", 3)
+    page.pick.setCurrentIndex(1)
+    page.spins["black"].setValue(0.5)
+    media.save([PAPER, WOOL, canvas], file)
+    page.save.click()
+    changed = media.Medium("Paper", 4, black=0.5)
+    assert media.load(file) == [changed, WOOL, canvas] and page.pick.count() == 4
+    media.save([changed, WOOL, canvas, card], file)
+    page.delete.click()
+    assert media.load(file) == [WOOL, canvas, card]
+    media.save([WOOL], file)
+    page.new.click()
+    assert [m.name for m in media.load(file)] == ["Wool", "Vinyl"]
+
+
+def test_media_page_tries_the_queue_again_at_the_next_save(tmp_path, monkeypatch):
+    page, file, said, _, queued = media_page(tmp_path, monkeypatch)
+    page.pick.setCurrentIndex(1)
+    page.update_queue = lambda known: queued.append(known) or True            # the names were missing
+    page.spins["black"].setValue(0.5)
+    page.save.click()
+    assert len(queued) == 1 and said[-1] == "The media are in the print dialog."
+
+
+def test_media_page_waits_for_the_queue_before_the_next_name(tmp_path, monkeypatch):
+    page, *_ = media_page(tmp_path, monkeypatch, ask_name=lambda: "Vinyl")
+    waiting = []
+    page.run = lambda fn, done: waiting.append((fn, done))                    # the password is being typed
+    page.new.click()
+    assert not page.new.isEnabled() and not page.delete.isEnabled() and not page.save.isEnabled()
+    waiting[0][1](True, None)
+    assert page.new.isEnabled() and page.delete.isEnabled()
+
+
+def test_window_asks_before_it_closes_with_edits(tmp_path, monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    for answer, black in ((True, 0.5), (False, 0.25)):
+        file, asked = media.save([PAPER], tmp_path / "media.json"), []
+        w = MainWindow(lambda: {}, run=now, fields=FIELDS, media_file=file,
+                       confirm=lambda text: asked.append(text) or answer)
+        w.show()
+        w.media.pick.setCurrentIndex(1)
+        w.media.spins["black"].setValue(0.5)
+        assert w.close() and asked == ["Save the changes to Paper?"] and media.load(file)[0].black == black
+    w = MainWindow(lambda: {}, run=now, fields=FIELDS, media_file=file, confirm=lambda text: True)
+    w.show()
+    w.media.pick.setCurrentIndex(1)
+    w.media.spins["black"].setValue(0.75)
+
+    def full(*a):
+        raise OSError("disk full")
+    monkeypatch.setattr(media, "save", full)
+    assert not w.close() and w.isVisible()                   # still there, with the edits
+
+
 def test_media_page_says_when_the_queue_did_not_change(tmp_path, monkeypatch):
     page, file, said, *_ = media_page(tmp_path, monkeypatch, ask_name=lambda: "Vinyl")
 
@@ -326,7 +405,7 @@ def test_media_page_leaves_a_broken_file_alone(tmp_path, monkeypatch):
     file.write_text("{")
     said = []
     page = MediaPage(said.append, now, lambda text: True, file=file)
-    assert not page.isEnabled() and "cannot read" in said[0] and file.read_text() == "{"
+    assert not page.isEnabled() and "cannot read" in page.help.text() and file.read_text() == "{"
 
 
 def test_media_page_prints_the_ink_test(tmp_path, monkeypatch):
@@ -348,7 +427,7 @@ def test_drops_per_pixel_follow_the_settings(tmp_path, monkeypatch):
     chart.save_table(chart.default_table(1080, 4), table, 1080, "test")
     name, before, after = drops_per_pixel(PAPER)[0]
     assert (name, round(before, 2), round(after, 2)) == ("Black", 8, 3.5)
-    grey = drops_per_pixel(media.Medium("Wool", 4, deep_black=True))[1]
+    grey = drops_per_pixel(media.Medium("Wool", 4, deep_black=True))[2]
     assert grey == ("Dark grey", 0, 8)                       # deep black: full black ink, colour under it
 
 

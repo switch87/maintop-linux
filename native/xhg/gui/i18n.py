@@ -92,6 +92,7 @@ NL = {
         "Diep zwart (volle zwarte inkt voor heel donkere kleuren, voor textiel)",
     "Drops a pixel": "Druppels per pixel",
     "Black": "Zwart",
+    "Almost black": "Bijna zwart",
     "Dark grey": "Donkergrijs",
     "Dark red": "Donkerrood",
     "Red": "Rood",
@@ -105,8 +106,7 @@ NL = {
     "Name of the medium (it starts with the settings you see now):":
         "Naam van het medium (het begint met de instellingen die je nu ziet):",
     "Delete the medium {}?": "Het medium {} verwijderen?",
-    "The list of media is saved.": "De lijst met media is bewaard.",
-    "Putting the list of media in the print dialog...": "Bezig de media in het printvenster te zetten...",
+    "{} deleted.": "{} verwijderd.",
     "The media are in the print dialog.": "De media staan in het printvenster.",
     "Saved, but not in the print dialog yet: {}": "Bewaard, maar nog niet in het printvenster: {}",
     "install the print queue first: sudo cups/install.sh":

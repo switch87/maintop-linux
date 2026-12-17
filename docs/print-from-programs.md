@@ -24,7 +24,7 @@ sudo cups/install.sh
 This copies the RIP to `/usr/local/lib/maintop-linux`, the filter and the
 backend into CUPS, your colour tables to `/etc/maintop-linux/colour/`, adds
 the MIME type `application/vnd.xhg-stream`, takes over your
-[media](#media) (`/etc/maintop-linux/media.json`), restarts CUPS and creates the
+[media](#media) (`/etc/maintop-linux/media/media.json`), restarts CUPS and creates the
 queue **XP600** (device `xhg://XP600`). CUPS warns that printer drivers are
 deprecated; they still work in CUPS 2.4.
 
@@ -83,7 +83,10 @@ What to change when a colour gets too much ink:
 
 - **Black:** lower *Colour under black*. MainTop puts C, M and Y under full
   black at every Intensity, so black gets about 9 drops a pixel where red
-  gets 3.
+  gets 3 (at Intensity 4). This works on pure black (0, 0, 0) only. Almost
+  black, as in photos, and the black of a CMYK PDF, which arrives as dark
+  grey, are colours to the printer: use *Most drops a pixel* for those, or
+  *Deep black*, which turns them into full black first.
 - **Red and other mixed colours:** lower *Most drops a pixel*. Red is magenta
   and yellow ink together. The limit lowers them together, so the colour
   stays red, and it leaves light colours alone. Less magenta or yellow ink
@@ -92,7 +95,7 @@ What to change when a colour gets too much ink:
 A changed value works for the next job. A new or deleted name changes the
 print queue, so `xhgcal` asks for the administrator's password; a program
 that is open may only show the new name after you start it again. The media
-are in `/etc/maintop-linux/media.json`.
+are in `/etc/maintop-linux/media/media.json`.
 
 ## Where the page lands on the media
 

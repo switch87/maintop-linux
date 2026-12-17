@@ -157,7 +157,7 @@ native/xhgprint go design.svg --medium Paper --black 0.5
 ```
 
 `inktest` prints a sheet with each setting in steps, to find the settings of
-a material (`-o FILE` writes a job file instead):
+a material (`-o FILE` writes a job file instead; needs Pillow 10.1 or newer):
 
 ```bash
 native/xhgprint inktest --medium Paper

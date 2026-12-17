@@ -108,6 +108,12 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.media, tr("Media"))          # the same page every time: it may have edits
         self.tabs.setCurrentIndex(max(current, 0))
 
+    def closeEvent(self, event):
+        if self.media.may_leave():
+            event.accept()
+        else:
+            event.ignore()
+
     def _group_tab(self, rows, extras=()):
         if not rows and not extras:
             return QLabel(tr("Nothing here yet."))

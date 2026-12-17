@@ -208,6 +208,8 @@ def cmd_rip(a):
     try:
         if a.mrl:
             raster.to_raster().save(a.mrl)
+            if raster.rich_black_done:
+                print(f"{a.mrl}: has the ink settings in it; use convert --no-rich-black, or black gets more ink")
         job = convert(raster, rich_black=not a.no_rich_black,
                       source=f"ripped from {os.path.basename(a.file)}")
     except (ConvertError, SourceError) as e:

@@ -4,9 +4,9 @@
 
 They are kept in one JSON file, a list of objects with a name and the settings that differ
 from STANDARD, which prints as MainTop does at Intensity 2. The file is
-/etc/maintop-linux/media.json once the CUPS queue is installed (the filter runs as another
-user; cups/install.sh gives the file to the user who installs), before that it is in the
-user's own folder. The print dialog's list of media is in the queue's PPD (ppd()).
+/etc/maintop-linux/media/media.json once the CUPS queue is installed (the filter runs as
+another user; cups/install.sh gives the folder to the user who installs), before that it is
+in the user's own folder. The print dialog's list of media is in the queue's PPD (ppd()).
 """
 import json
 import math
@@ -18,7 +18,8 @@ from pathlib import Path
 
 from .ink import Ink
 
-SYSTEM = "/etc/maintop-linux/media.json"
+SYSTEM = "/etc/maintop-linux/media/media.json"
+LONGEST = 60                 # a name; the text of a choice in a PPD is at most 80
 INKS = tuple(f.name for f in fields(Ink))
 
 
@@ -41,6 +42,11 @@ class Medium:
     def __post_init__(self):
         if not isinstance(self.name, str) or not slug(self.name):
             raise MediaError("a medium needs a name with a letter or a digit in it")
+        if not self.name.isprintable() or slug(self.name).lower() == "custom":       # Custom means something in a PPD
+            raise MediaError(f"a medium cannot be called {self.name!r}" if not self.name.isprintable()
+                             else f"a medium cannot be called {self.name}")
+        if len(self.name) > LONGEST:
+            raise MediaError(f"the name of a medium has at most {LONGEST} characters")
         for f in fields(self)[1:-1]:
             value = getattr(self, f.name)
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -118,13 +124,23 @@ def load(file=None):
 
 
 def save(media, file=None):
-    """Write the media. In place: the folder in /etc is not the user's, only the file is."""
+    """Write the media: a new file in the place of the old one, so there is always a whole one."""
     rows = [{k: v for k, v in asdict(m).items() if k == "name" or v != getattr(STANDARD, k)}
             for m in check(media)]
     file = Path(file or path())
     text = json.dumps(rows, indent=2, ensure_ascii=False) + "\n"
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(text, encoding="utf-8")
+    real = file.resolve()                                # a link stays a link
+    new = real.with_name(f".{real.name}.{os.getpid()}")
+    try:
+        with open(new, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(new, 0o644)                             # the print filter is another user
+        os.replace(new, real)
+    finally:
+        new.unlink(missing_ok=True)
     return file
 
 

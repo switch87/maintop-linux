@@ -68,28 +68,30 @@ def distinct(rgb):
     return np.stack([keys >> 16, keys >> 8 & 255, keys & 255], axis=-1).astype(np.uint8), index[key]
 
 
-def screen(shares, y0, thresholds, under=None, full=None):
-    """(lines, width, 4, 3) shares for lines y0.. -> (4, lines, width) values 0..3.
+def screen(index, y0, thresholds, shares, under=None, full=None):
+    """(lines, width) colour numbers for lines y0.. and the (n, 4, 3) shares of the colours
+    -> (4, lines, width) values 0..3.
 
-    With `full` (lines, width), the share of full black pixels, C, M and Y of those pixels
-    come from the shares `under` (see ink.apply)."""
-    lines, width = shares.shape[:2]
+    With `full` (n,), the share of full black pixels of each colour, C, M and Y of those
+    pixels come from the shares `under` (see ink.apply)."""
     size = thresholds.shape[0]
-    ys = np.arange(y0, y0 + lines)[:, None]
-    xs = np.arange(width)[None, :]
-    out = np.zeros((4, lines, width), np.uint8)
+    ys = np.arange(y0, y0 + index.shape[0])[:, None]
+    xs = np.arange(index.shape[1])[None, :]
+    out = np.zeros((4, *index.shape), np.uint8)
+
+    def values(shares, c, t, index):
+        f3 = shares[:, c, 2]
+        f2 = f3 + shares[:, c, 1]
+        return sum((t < f[index]).view(np.uint8) for f in (f3, f2, f2 + shares[:, c, 0]))
     for c, (oy, ox) in enumerate(OFFSETS):
         t = thresholds[(ys + oy) % size, (xs + ox) % size]
-        mine = shares[..., c, :]
+        out[c] = values(shares, c, t, index)
         if full is not None:
             if c == 0:
-                black = (t < full)[..., None]
+                black = t < full[index]
+                black_index = index[black]
             else:
-                mine = np.where(black, under[..., c, :], mine)
-        f3 = mine[..., 2]
-        f2 = f3 + mine[..., 1]
-        f1 = f2 + mine[..., 0]
-        out[c] = np.where(t < f3, 3, np.where(t < f2, 2, np.where(t < f1, 1, 0)))
+                out[c][black] = values(under, c, t[black], black_index)
     return out
 
 
@@ -102,11 +104,11 @@ def raster_values(rgb, y0, table, thresholds, deep_black=None, ink=None, rich_bl
     if deep_black is not None:
         deepen(shares, colours, deep_black)
     if ink is None:
-        return screen(shares[index], y0, thresholds)
+        return screen(index, y0, thresholds, shares)
     normal, under, full = inks.apply(shares, ink, rich_black)
     if not full.any():
-        return screen(normal[index], y0, thresholds)
-    return screen(normal[index], y0, thresholds, under[index], full[index])
+        return screen(index, y0, thresholds, normal)
+    return screen(index, y0, thresholds, normal, under, full)
 
 
 def raster_block(rgb, y0, table, thresholds, deep_black=None, ink=inks.ALL, rich_black=True):

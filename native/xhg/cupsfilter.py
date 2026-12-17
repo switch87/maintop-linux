@@ -44,7 +44,8 @@ def job_options(text, ppd=None):
     out = dict(DEFAULTS)
     if ppd:
         out.update({k: v for k, v in ppd_defaults(ppd).items() if k in DEFAULTS})
-    for word in text.split():
+    for word in re.findall(r"(?:\\.|[^\s\\])+", text):         # CUPS writes a space in a value as "\\ "
+        word = re.sub(r"\\(.)", r"\1", word)
         if "=" in word:
             key, value = word.split("=", 1)
             out[key] = value

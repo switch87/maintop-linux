@@ -41,13 +41,13 @@ def test_lookup_blends_between_grid_points():
 
 
 def test_screen_gives_the_requested_shares():
-    shares = np.zeros((256, 256, 4, 3), np.float32)
+    shares = np.zeros((1, 4, 3), np.float32)
     shares[..., :, 0], shares[..., :, 1], shares[..., :, 2] = 0.2, 0.1, 0.3
     shares[..., 2, :] = (0.05, 0.6, 0.0)
-    values = rip.screen(shares, 0, THRESHOLDS)
+    values = rip.screen(np.zeros((256, 256), int), 0, THRESHOLDS, shares)
     for c in range(4):
         for level in (1, 2, 3):
-            assert abs((values[c] == level).mean() - shares[0, 0, c, level - 1]) < 0.01
+            assert abs((values[c] == level).mean() - shares[0, c, level - 1]) < 0.01
 
 
 def test_white_gives_no_ink():
@@ -132,7 +132,8 @@ def test_raster_block_looks_each_colour_up_once_per_strip(monkeypatch):
     colours = np.array([(255, 255, 255), (230, 0, 30), (0, 200, 100), (3, 2, 1)], np.uint8)
     rgb = colours[np.random.default_rng(5).integers(0, 4, (2 * rip.STRIP, 40))]
     table, asked, lookup = random_table(), [], rip.lookup
-    want = np.stack([rip.pack(v) for v in rip.screen(lookup(rgb, table), 0, THRESHOLDS)])
+    every = np.arange(rgb.shape[0] * rgb.shape[1]).reshape(rgb.shape[:2])          # a colour a pixel
+    want = np.stack([rip.pack(v) for v in rip.screen(every, 0, THRESHOLDS, lookup(rgb.reshape(-1, 3), table))])
     monkeypatch.setattr(rip, "lookup", lambda c, t: asked.append(len(c)) or lookup(c, t))
     assert np.array_equal(rip.raster_block(rgb, 0, table, THRESHOLDS), want)
     assert asked == [4, 4]

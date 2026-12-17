@@ -32,6 +32,10 @@ was without them.
 - Red is not an ink but M + Y. Less `m` makes red more orange, less `y` makes it pinker,
   and both change every other colour too. `limit` lowers C, M and Y together, so the hue
   stays; black ink goes down last. It is the setting for "red gets too much".
+- `black` works where the table asks K value 3: pure black, and part of the pixels just
+  above it. Widening it to K value 2 would also catch almost black, but (40, 0, 0) has K 2
+  on two thirds of its pixels and would turn from dark red into black. `limit` and deep black
+  cover almost black.
 - Drops come off the pixels with the most ink first (value 3, then 2, then 1), so the ink
   stays spread.
 - The rich black is now part of the raster when a setting is used
@@ -41,15 +45,18 @@ was without them.
 
 A medium is a name with an Intensity, the settings above and deep black
 (`native/xhg/media.py`). `Standard` is fixed: as MainTop at Intensity 2. The others are in
-one JSON file: `/etc/maintop-linux/media.json` once the CUPS queue is installed (the filter
+one JSON file: `/etc/maintop-linux/media/media.json` once the CUPS queue is installed (the filter
 runs as another user, the file belongs to the user who installed), before that
-`~/.local/share/maintop-linux/media.json`.
+`~/.local/share/maintop-linux/media.json`. Saving writes a new file and puts it in the place
+of the old one, so a full disk or a crash cannot leave half a file; that is why the folder
+in `/etc` belongs to the user too.
 
 - The filter reads the file for every job, so a changed value works at once, without a
   password.
 - The print dialog takes the list of names from the queue's PPD. A new, renamed or deleted
   medium therefore changes the queue; `xhgcal` does that through `pkexec lpadmin`
-  (`native/xhg/cupsqueue.py`), and keeps the queue's own defaults.
+  (`native/xhg/cupsqueue.py`), and keeps the queue's own defaults. If the password was
+  cancelled, the next Save tries again.
 - Every setting is also in the print dialog, as "As the medium says" or a value for this job.
 - A medium that is not in the file stops the job with a message; printing with other ink
   than asked would waste the material.

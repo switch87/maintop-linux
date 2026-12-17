@@ -47,11 +47,11 @@ def make_pdf(tmp_path, svg):
     return tmp_path / "a.pdf"
 
 
-def save_tables(folder):
-    """Colour tables for Intensity 2 in which colours up to 112 give value 3 in K, and
-    tables for Intensity 5 that give no ink at all."""
+def save_tables(folder, ink_to=8):
+    """Colour tables for Intensity 2 in which colours up to 112 (ink_to=8) give value 3 in K,
+    and tables for Intensity 5 that give no ink at all."""
     table = np.zeros((17, 17, 17, 4, 3), np.float32)
-    table[:8, :8, :8, 0, 2] = 1
+    table[:ink_to, :ink_to, :ink_to, 0, 2] = 1
     for ydpi in (720, 1080):
         chart.save_table(folder / chart.table_name(ydpi, 2), table, ydpi, "test")
         chart.save_table(folder / chart.table_name(ydpi, 5), table * 0, ydpi, "test")
@@ -103,12 +103,12 @@ def test_filter_skips_empty_pages(tmp_path):
     assert out.getvalue() == b"" and "empty" in err.getvalue()
 
 
-def run_filter(tmp_path, options, media, deep=False):
-    """(return code, drops a pixel of a black square, messages) for a job on the queue."""
+def run_filter(tmp_path, options, media, svg=SVG, ink_to=8):
+    """(return code, drops a pixel of the square, messages) for a job on the queue."""
     (tmp_path / "media.json").write_text(media)
     out, err = io.BytesIO(), io.StringIO()
-    rc = cupsfilter.main(["xhgrip", "1", "g", "t", "1", options, str(make_pdf(tmp_path, SVG))], io.BytesIO(),
-                         out, err, tables=save_tables(tmp_path / "colour"),
+    rc = cupsfilter.main(["xhgrip", "1", "g", "t", "1", options, str(make_pdf(tmp_path, svg))], io.BytesIO(),
+                         out, err, tables=save_tables(tmp_path / "colour", ink_to),
                          environ={"XHG_MEDIA": str(tmp_path / "media.json")})
     out.seek(0)
     fired = sum(int(np.unpackbits(np.frombuffer(d, np.uint8)).sum())
@@ -130,10 +130,32 @@ MEDIA = '[{"name": "Dik papier", "black": 0.5}, {"name": "Niets", "intensity": 5
     ("XHGMedium=Niets XHGIntensity=2", 8),
     ("XHGIntensity=2 XHGDeepBlack=False XHGRichBlack=False", 2),       # options of the old queue
     ("noXHGDeepBlack noXHGRichBlack", 2),
+    ("XHGLimit=10 XHGRichBlack=False", 2),                    # no rich black with an ink setting either
+    (r"XHGMedium=Dik\ papier", 5),                            # lp -o "XHGMedium=Dik papier"
 ])
 def test_filter_prints_with_the_ink_of_the_medium(tmp_path, options, drops):
     rc, got, err = run_filter(tmp_path, options, MEDIA)
     assert rc == 0 and abs(got - drops) < 0.25, err
+
+
+@tools
+@pytest.mark.parametrize("options, drops", [("", 0), ("XHGDeepBlack=True", 8), ("XHGDeepBlack", 8),
+                                            ("XHGMedium=Wol", 8), ("XHGMedium=Wol noXHGDeepBlack", 0)])
+def test_filter_knows_deep_black(tmp_path, options, drops):
+    # dark red, for which the table has no ink: only deep black gives it any
+    svg = SVG.replace("#000", "#300000")
+    rc, got, err = run_filter(tmp_path, options, '[{"name": "Wol", "deep_black": true}]', svg, ink_to=0)
+    assert rc == 0 and abs(got - drops) < 0.25, err
+
+
+def test_every_option_changes_its_own_setting():
+    from xhg.media import STANDARD, Medium
+    for options, want in (("XHGIntensity=4", {"intensity": 4}), ("XHGBlack=0.1", {"black": 0.1}),
+                          ("XHGFlowK=0.2", {"k": 0.2}), ("XHGFlowC=0.3", {"c": 0.3}), ("XHGFlowM=0.4", {"m": 0.4}),
+                          ("XHGFlowY=0.5", {"y": 0.5}), ("XHGLimit=6", {"limit": 6}),
+                          ("XHGDeepBlack=True", {"deep_black": True}), ("XHGBlack=Medium", {})):
+        assert cupsfilter.job_medium(cupsfilter.job_options(options), []) == Medium("Standard", **want)
+    assert cupsfilter.job_medium(cupsfilter.job_options(""), []) == STANDARD
 
 
 @tools

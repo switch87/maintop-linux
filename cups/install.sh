@@ -45,12 +45,13 @@ if ! ls "$TABLES"/*-i*.npz >/dev/null 2>&1; then
 fi
 
 install -d "$LIB/xhg" "$ETC/colour"
-MEDIA="$ETC/media.json"                           # the ink settings per medium, kept by xhgcal
+MEDIA="$ETC/media/media.json"                     # the ink settings per medium, kept by xhgcal
+install -d -m 755 -o "${SUDO_USER:-root}" "$ETC/media"
 if [ ! -e "$MEDIA" ]; then
     OWN="$USER_HOME/.local/share/maintop-linux/media.json"
-    if [ -f "$OWN" ]; then install -m 644 "$OWN" "$MEDIA"; else echo "[]" > "$MEDIA"; fi
-    chmod 644 "$MEDIA"                            # the filter runs as another user
-    chown "${SUDO_USER:-root}" "$MEDIA"
+    [ -f "$OWN" ] || OWN=/dev/null
+    install -m 644 -o "${SUDO_USER:-root}" "$OWN" "$MEDIA"
+    [ -s "$MEDIA" ] || echo "[]" > "$MEDIA"
 fi
 PPD=$(mktemp)
 trap 'rm -f "$PPD"' EXIT                          # before CUPS restarts: it reads the queue's defaults

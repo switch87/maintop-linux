@@ -21,7 +21,9 @@ def options():
     """{option: (choices, default)} of the queue, as lpoptions lists them; {} without a queue."""
     if shutil.which("lpoptions") is None:
         return {}
-    text = subprocess.run(["lpoptions", "-p", QUEUE, "-l"], capture_output=True, text=True).stdout
+    # without a home folder: lpoptions would mix in the user's own defaults
+    text = subprocess.run(["lpoptions", "-p", QUEUE, "-l"], capture_output=True, text=True,
+                          env={**os.environ, "HOME": "/nonexistent"}).stdout
     found = {}
     for option, choices in re.findall(r"^(\w+)/.*?: (.*)$", text, re.M):
         choices = choices.split()
@@ -52,13 +54,13 @@ def save_ppd(known, file):
 
 
 def update(known):
-    """Put the names of the media in the print dialog. Only the administrator may change a
-    queue, so pkexec asks for the password, and only when the names are different."""
+    """Put the names of the media in the print dialog; False if they were there. Only the
+    administrator may change a queue, so pkexec asks for the password when the names differ."""
     now = options()
     if "XHGMedium" not in now:
         raise RuntimeError("install the print queue first: sudo cups/install.sh")
     if set(now["XHGMedium"][0]) == {m.slug for m in [media.STANDARD, *known]}:
-        return
+        return False
     with tempfile.TemporaryDirectory(prefix="xhg-") as folder:
         file = os.path.join(folder, "xp600.ppd")
         save_ppd(known, file)
@@ -68,3 +70,4 @@ def update(known):
         raise RuntimeError("no permission to change the print queue")
     if done.returncode:
         raise RuntimeError(done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "lpadmin failed")
+    return True
