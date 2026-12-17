@@ -47,7 +47,7 @@ Experimental:
   MainTop's print of it.
 - A [CUPS print queue](docs/print-from-programs.md) puts the printer in the
   print dialog of Inkscape and other programs, through the native RIP. It
-  printed posters up to 50 × 76 cm on 2026-12-16. Ink settings per material
+  has printed posters since 2026-12-16. Ink settings per material
   ([media](docs/print-from-programs.md#media)) keep paper from getting too
   much ink; those have not been tried on paper yet.
 - The [Raspberry Pi print server](docs/print-server.md) has not been tested
