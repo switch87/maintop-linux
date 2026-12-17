@@ -2,9 +2,11 @@
 
 The native driver prints at 360 × 720 and 360 × 1080 dpi, the two modes that were
 traced byte for byte against MainTop's output. MainTop's curve for this printer
-(XP1H_ECO) offers eight modes: 360 or 720 dpi across, by 540, 720, 1080 or 1440 dpi
-down. This page collects what is known about the other modes (researched on
-2026-12-17) and what is still needed to print them natively, above all 720 × 1440.
+(XP1H_ECO) describes eight modes: 360 or 720 dpi across, by 540, 720, 1080 or 1440 dpi
+down. MainTop's own Properties offer only the four at 360 across (see
+[What MainTop offers](#what-maintop-offers)). This page collects what is known about
+the other modes (researched on 2026-12-17) and what is still needed to print them
+natively.
 
 Status: research. Of the code below, the feed steps from the board's coefficient, the
 horizontal resolution as a parameter of the RIP, colour table names with both
@@ -22,7 +24,7 @@ a head length each. Across, the carriage fires a drop wherever the data says.
 | 360 × 720 | 4 | 107 lines, 3.78 mm | 26 | supported |
 | 360 × 1080 | 6 | 107 lines, 2.52 mm | 40 | supported |
 | 360 × 1440 | 8 | 103 lines, 1.82 mm (predicted) | 55 | not recorded |
-| 720 × 540 to 720 × 1440 | as above | as above | as above, or more | not recorded |
+| 720 × 540 to 720 × 1440 | as above | as above | as above, or more | not offered by MainTop here |
 
 The passes per 100 mm give the print time: 360 × 1440 takes about 1.4 times as long
 as 360 × 1080, twice as long as 360 × 720. The 720-across modes take at least as long;
@@ -32,7 +34,8 @@ What a mode gives:
 
 - **More lines down** (1440 instead of 1080) put the drops closer together down the
   paper. MainTop's raster has the same values per pixel at every vertical resolution
-  (the colour tables measured at 720 and 1080 differ by less than 0.001 on average),
+  (the colour tables measured at 720, 1080 and 1440 differ by less than 0.001 on
+  average),
   so more lines also means more ink per area: 1.5 times at 1080 and 2 times at 1440,
   compared with 720. A 1440 mode needs a lighter Intensity or a lower limit on most
   materials. MainTop's curve has its own ink limits for 720 × 1440 (0.81 to 0.9).
@@ -40,6 +43,15 @@ What a mode gives:
   sharpens small text, thin lines and edges across the paper. A 360 dpi pixel already
   has two drop places per row (two 720 dpi columns); whether 720 across also gives
   finer drop places is one of the open points below.
+
+## What MainTop offers
+
+On this installation (MainTop DTP 5.3, printer `MT5.3_xp_240530_0228_w0_compat`, checked
+on 2026-12-17), Print → Properties offers the resolutions v360x540, v360x720, v360x1080
+and v360x1440 dpi, and the PrintMedia Plain, `Vinyl_v360x720dpi_CMYK` and
+`Vinyl_v360x1080dpi_CMYK`. The 720-across modes of the curve cannot be chosen, so
+MainTop cannot make a reference raster or job for them here, and 720 × 1440 cannot be
+traced the way the other modes were.
 
 ## What is known
 
@@ -93,40 +105,31 @@ recorded job, including the one at 360 × 540, byte for byte.
 
 ## What is needed
 
-### 1. Print to File in MainTop (no ink, no paper)
+### 1. Colour tables (done for 360 × 1440)
 
-In MainTop DTP, as in [Colour table and RIP](../native/README.md#colour-table-and-rip),
-print the colour chart to a file at:
+*Done on 2026-12-17:* the colour chart printed to a file at **v360x1440**, Intensity 2
+(as in [Colour table and RIP](../native/README.md#colour-table-and-rip)), measures the
+same as the 360 × 720 and 360 × 1080 tables at Intensity 2 (mean difference 0.0006,
+largest 0.015; Intensity 2 and 3 differ by 0.11). So 360 × 1440 can use the existing
+tables and needs no charts of its own.
 
-- **v360x1440**, Intensity 2: to check that the 360 × 720 table can be used;
-- **v720x720**, Intensity 2: the first raster at 720 across;
-- **v720x1440**, Intensity 2.
-
-Name them `chart_v360x1440_i2.prn` and so on, and set the properties back afterwards.
-Each takes about five minutes. Measure them with `xhgprint measure`: the charts at 720
-across become `720x720-i2.npz` and `720x1440-i2.npz` and leave the 360 × 720 table
-alone; the 360 × 1440 chart becomes `1440-i2.npz`.
-
-If the tables match the existing ones, the new modes need no new charts. If not, each
-mode needs charts at the Intensities the media use (2, 3 and 4).
-
-### 2. Three small real prints (ink, with someone at the printer)
+### 2. One small real print at 360 × 1440 (ink, with someone at the printer)
 
 The 40 × 46 mm photo used for the earlier traces is big enough: it spans a full cycle
-of passes at every resolution. For each of **v720x1440**, **v360x1440** and
-**v720x720**, in that order:
+of passes at every resolution. At **v360x1440**:
 
 1. Print to File with exactly the settings of the print, and keep the file.
 2. Print the same design with the same settings. ezusbwine records it.
 3. Write down the properties (mode, Intensity, direction, speed, quality).
 
-Each print uses about 8 to 10 cm of material and a few million drops. Optionally,
+The print uses about 8 to 10 cm of material and a few million drops. Optionally,
 create the folder `C:\PrinterLog` in the Wine prefix first: the driver then writes its
 own log of passes and steps during the print.
 
-From each pair come the job query and the board's answer (the coefficient at 8 passes,
-the 720-across width field), the feed and steps, which nozzle prints which line, how a
-pixel at 720 across turns into drops, and how two passes share a line at 8 passes.
+From the pair come the job query and the board's answer (the coefficient at 8
+passes), the feed and steps, which nozzle prints which line, and how two passes share a
+line at 8 passes. The 720-across modes would need the same, but MainTop does not offer
+them here (see [What MainTop offers](#what-maintop-offers)).
 
 ### 3. Code
 
