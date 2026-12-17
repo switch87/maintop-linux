@@ -65,7 +65,8 @@ it works (see [Reporting problems](#reporting-problems)).
 | [`udev/`](udev) | udev rule that gives your user access to the printer |
 | [`printserver/`](printserver) | Optional: share the printer from a Raspberry Pi over the network (USB/IP) |
 | [`tools/ezcap.py`](tools/ezcap.py) | Reads the USB captures the driver writes |
-| [`native/`](native) | Experimental: native printing without Wine (`xhgprint`, own RIP, CUPS queue) and a calibration tool (`xhgcal`) |
+| [`native/`](native) | Experimental: native printing without Wine (`xhgprint`, own RIP) and a calibration tool (`xhgcal`) with ink settings per material |
+| [`cups/`](cups) | Experimental: the CUPS print queue for the native RIP (filter, backend, PPD, `install.sh`) |
 | [`docs/`](docs) | Tutorial and background |
 
 **Not included:** MainTop, the printer curves, the calibration tool or any
@@ -102,7 +103,9 @@ ON LINE.
 - [Troubleshooting](docs/troubleshooting.md)
 - [How it works](docs/how-it-works.md): why a driver is needed and what it does
 - [Protocol notes](docs/protocol.md): what is known about the USB protocol
-- [Printing from Inkscape and other programs](docs/print-from-programs.md) (experimental)
+- [Printing from Inkscape and other programs](docs/print-from-programs.md) (experimental),
+  with [ink settings per material](docs/print-from-programs.md#media)
+- [Native sender, RIP and calibration tool](native/README.md) (experimental)
 - [Print server on a Raspberry Pi](docs/print-server.md) (experimental)
 
 ## Reporting problems

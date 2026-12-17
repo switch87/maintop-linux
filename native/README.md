@@ -4,8 +4,11 @@
 > 2026-12-07 it printed a recorded alignment pattern, and three small jobs
 > converted from MainTop spool files (a test design and a photo at
 > 360×720 dpi, the photo at 360×1080 dpi), which looked the same as
-> MainTop's own prints of them (four tests, one printer). Keep using
-> MainTop in Wine for real work.
+> MainTop's own prints of them. Its own RIP printed a photo like MainTop on
+> the same day, and through the [CUPS queue](../docs/print-from-programs.md)
+> it has printed posters since 2026-12-16 (one printer). Ink settings per
+> material (2026-12-17) have not been tried on paper yet. Keep MainTop in
+> Wine at hand.
 
 `xhgprint` talks to the board directly through libusb, without Wine. It
 sends job files, building every packet itself (sequence numbers, checksums,
@@ -148,20 +151,34 @@ almost none, so a "black" that is not quite 0 prints as C, M and Y. Use it
 for deep black on textile; it uses more ink.
 
 **Less ink.** `--medium NAME` prints with the ink settings of a medium
-(see [Media](../docs/print-from-programs.md#media)); `xhgprint media` lists
-them. `--intensity`, `--black`, `--k`, `--c`, `--m`, `--y` and `--limit`
-change one setting for this job:
+(see [Media](../docs/print-from-programs.md#media)). `--intensity`,
+`--black`, `--k`, `--c`, `--m`, `--y` and `--limit` change one setting for
+this job, and so does `--deep-black` (it wins over the medium's deep black);
+`--no-rich-black` works as described above:
 
 ```bash
-native/xhgprint go design.svg --medium Paper --black 0.5
+native/xhgprint go design.svg --medium Thick-paper --black 0.5
 ```
 
-`inktest` prints a sheet with each setting in steps, and a last row with the
-settings of the medium, to find the settings of a material (`-o FILE` writes a job file instead; needs Pillow 10.1 or newer):
+`media` lists the media and the file they are in; `media --ppd FILE` writes
+the queue's PPD with them, as `cups/install.sh` does:
 
 ```bash
-native/xhgprint inktest --medium Paper
+native/xhgprint media
 ```
+
+`inktest` prints the [ink test](../docs/print-from-programs.md#finding-the-settings-with-the-ink-test)
+for a medium at its Intensity: a row for each setting in steps and a last
+row with all settings of the medium. It asks first; `-o FILE` writes a job
+file instead. It needs Pillow 10.1 or newer:
+
+```bash
+native/xhgprint inktest --medium Thick-paper
+```
+
+`rip --mrl FILE` with ink settings writes a raster that already has the
+C, M and Y under black that it should have: convert it with
+`convert --no-rich-black`, or it gets MainTop's again.
 
 How it works and why: [design](../docs/superpowers/specs/2026-12-17-ink-and-media-design.md).
 
@@ -196,8 +213,10 @@ needs PySide6.
 - **Save board log...** saves the board's log (the vendor tool's GET INFO,
   what the manufacturer asks for when something goes wrong) as
   `log-<date>-<time>.txt` in the same folder.
-- The **Media** tab keeps the ink settings of each material and prints the
-  ink test to find them: see [Media](../docs/print-from-programs.md#media).
+- The **Media** tab keeps the ink settings of each material, prints the
+  ink test to find them and puts their names in the print dialog: see
+  [Media](../docs/print-from-programs.md#media). Closing the window asks to
+  save changes, and asks first while a print is going on.
 - Nozzle check, cleaning, the ink station and the machine settings are on
   the printer's own panel; those tabs say where.
 

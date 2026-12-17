@@ -15,7 +15,8 @@ RIP itself.
 
 You need the colour tables first (made once from MainTop, see
 [Colour table and RIP](../native/README.md#colour-table-and-rip)), and
-poppler, librsvg, numpy and Pillow.
+poppler, librsvg, numpy and Pillow (10.1 or newer for the ink test), and
+PySide6 for `xhgcal`.
 
 ```bash
 sudo cups/install.sh
@@ -24,8 +25,10 @@ sudo cups/install.sh
 This copies the RIP to `/usr/local/lib/maintop-linux`, the filter and the
 backend into CUPS, your colour tables to `/etc/maintop-linux/colour/`, adds
 the MIME type `application/vnd.xhg-stream`, takes over your
-[media](#media) (`/etc/maintop-linux/media/media.json`), restarts CUPS and creates the
-queue **XP600** (device `xhg://XP600`). CUPS warns that printer drivers are
+[media](#media) (`/etc/maintop-linux/media/media.json`), restarts CUPS and
+creates the queue **XP600** (device `xhg://XP600`) with your media in its
+list. Run it again after every update of this repository, but not during a
+print, because it restarts CUPS. Your media and the queue's defaults stay. CUPS warns that printer drivers are
 deprecated; they still work in CUPS 2.4.
 
 ## Printing
@@ -39,22 +42,16 @@ and white space at the top is fed through without printing. Options:
 - **Resolution:** 360 × 720 or 360 × 1080 dpi (default).
 - **Medium:** the material you print on, with its own ink settings (see
   [Media](#media)). **Standard** prints as MainTop does at Intensity 2.
-- The other options say **As the medium says**. Change one to override the
-  medium for this job only:
-  - **Ink amount (MainTop Intensity):** 1 (most ink) to 5 (least ink).
-  - **Colour under pure black:** the C, M and Y under full black; 1 as MainTop,
-    0 black ink only.
-  - **Black, Cyan, Magenta, Yellow ink:** 1 is all of that ink, 0 is none.
-  - **Most ink in one place:** the most drops a pixel; 0 is no limit.
-  - **Deep black:** full black ink for very dark colours (textile; more ink).
+- **Ink amount**, **Colour under pure black**, **Black / Cyan / Magenta /
+  Yellow ink**, **Most ink in one place** and **Deep black** say *As the
+  medium says*. Change one to override the medium for this job only (see
+  [What each setting does](#what-each-setting-does)).
 
 From the command line:
 
 ```bash
-lp -d XP600 -o Resolution=1080dpi -o XHGMedium=Thick-paper design.pdf
+lp -d XP600 -o Resolution=1080dpi design.pdf
 ```
-
-(In a medium's name, write a dash for a space or an accent.)
 
 The printer can only be used by one program at a time. If MainTop, the
 Print Manager or the calibration tool has it open, the job waits and CUPS
@@ -67,41 +64,156 @@ busy computer does not keep the printer waiting.
 
 ## Media
 
-Paper, vinyl and cloth do not take the same amount of ink. A medium is a set
-of ink settings with a name, so you only have to pick the name when you
-print. You make and change media on the **Media** tab of
+Paper, vinyl and cloth do not take the same amount of ink. A **medium** is a
+set of ink settings with a name, such as *Paper* or *Vinyl*, so you only have
+to pick the name when you print. **Standard** is always there and prints as
+MainTop does at Intensity 2; you cannot change it. A medium only changes the
+ink: not the paper feed, and not the board's PRINT MEDIA and COEFFICIENT
+values that the Paper tab of `xhgcal` shows. You make and change your own
+media on the **Media** tab of
 [`xhgcal`](../native/README.md#calibration-tool-xhgcal):
 
-1. Choose **New...** and give the medium a name. Set the Intensity: 2 as
-   MainTop, 4 or 5 for paper that cannot take much ink. Press **Save**.
-2. Put the material in the printer and choose **Print ink test...**: a sheet
-   of about 19 × 19 cm at that Intensity, with a row of patches for each
-   setting and a number under each patch.
+![The Media tab of xhgcal](images/xhgcal-media.png)
+
+On the right, *Drops a pixel* shows how much ink some colours get with the
+settings on the left. Where that is different from what MainTop gives at the
+same Intensity, MainTop's number follows in brackets. The tab opens on
+*Standard*, whose settings are grey because it cannot be changed.
+
+### Finding the settings with the ink test
+
+1. Choose **New...** and give the medium a name. It starts with the settings
+   you see at that moment. Set the **Ink amount (Intensity)**: 2 as MainTop,
+   4 or 5 for paper that cannot take much ink. Press **Save**.
+   Each Intensity needs its own colour table, made once from MainTop (see
+   [Colour table and RIP](../native/README.md#colour-table-and-rip));
+   without one, *Drops a pixel* says so and the ink test does not print.
+   After making one, run `sudo cups/install.sh` again so that CUPS has it
+   too.
+2. Put the material in the printer and choose **Print ink test...**. It asks
+   first, then prints a sheet of about 19 × 19 cm at that Intensity and 360 × 1080 dpi:
+
+   ![The ink test (colours as simulated on screen)](images/ink-test.png)
+
+   Each row changes one setting in steps, with the number to fill in under
+   each patch. The other settings are as MainTop has them at that Intensity,
+   except that the black ink row has no colour under it. The last row has
+   black, greys and colours with all settings of the medium together. (The
+   picture is simulated: on the printer the colours depend on the ink and
+   the material.)
 3. Let it dry and look for the patches that are dark enough, but without ink
-   that bleeds, shines or makes the paper wavy. Each row changes one setting
-   only, and what you fill in adds up, so do not fill in every row:
-   first *Colour under pure black*, then *Most drops a pixel* (the lower
-   number of its two rows). Change one ink only if a colour is still wrong.
-4. Press **Save** and print the test again. Its last row shows black, greys
-   and colours with all settings of the medium together.
+   that bleeds, shines or makes the material wavy. What you fill in adds up,
+   so do not fill in every row: first *Colour under pure black*, then
+   *Most drops a pixel* (the lower number of its two rows). Change one ink
+   only if a colour is still wrong.
+4. Fill in the numbers, press **Save** and print the test again to check the
+   last row.
 
-What to change when a colour gets too much ink:
+The numbers may have a point or a comma (0.5 or 0,5).
 
-- **Black:** lower *Colour under pure black*. MainTop puts C, M and Y under full
-  black at every Intensity, so black gets about 9 drops a pixel where red
-  gets 3 (at Intensity 4). This works on pure black (0, 0, 0) only. Almost
-  black, as in photos, and the black of a CMYK PDF, which arrives as dark
-  grey, are colours to the printer: use *Most drops a pixel* for those, or
-  *Deep black*, which turns them into full black first.
-- **Red and other mixed colours:** lower *Most drops a pixel*. Red is magenta
-  and yellow ink together. The limit lowers them together, so the colour
-  stays red, and it leaves light colours alone. Less magenta or yellow ink
-  also works, but changes the hue, and every other colour with that ink.
+The ink test and *Drops a pixel* are for 360 × 1080 dpi. At 360 × 720 dpi a
+pixel is 1.5 times as high but gets the same drops, so the same settings put
+about a third less ink on the same area, as in MainTop. To test a medium at
+720 dpi:
 
-A changed value works for the next job. A new or deleted name changes the
-print queue, so `xhgcal` asks for the administrator's password (if you
-cancelled that, use **Update print dialog** later); a program that is open may only show the new name after you start it again. The media
-are in `/etc/maintop-linux/media/media.json`.
+```bash
+native/xhgprint inktest --medium Thick-paper --dpi 720
+```
+
+### What each setting does
+
+| On the Media tab | In the print dialog | Option for `lp -o` and key in the file | Values | What it does |
+|---|---|---|---|---|
+| Ink amount (Intensity) | Ink amount (MainTop Intensity) | `XHGIntensity`, `intensity` | 1 (most ink) to 5 (least) | Picks MainTop's colour table for that Intensity; needs that table. |
+| Colour under pure black | Colour under pure black | `XHGBlack`, `black` | 0 to 1 | The C, M and Y that MainTop puts under pure black. 0 leaves black ink only. |
+| Black, Cyan, Magenta, Yellow ink | Black, Cyan, Magenta, Yellow ink | `XHGFlowK` `XHGFlowC` `XHGFlowM` `XHGFlowY`, `k` `c` `m` `y` | 0 to 1 | All of that ink (1) or less, in every colour. |
+| Most drops a pixel | Most ink in one place | `XHGLimit`, `limit` | 0 (no limit) to 12 | Colours that get more drops a pixel are lowered to it; C, M and Y go down together, black ink last. |
+| Deep black | Deep black | `XHGDeepBlack`, `deep_black` | On or Off (`True` or `False` with `lp -o`, `true` or `false` in the file) | Full black ink for colours whose R, G and B are all at most 64 (for textile; more ink). |
+
+One drop is one dot of one ink. A pixel of the raster is 1/360 inch wide and
+1/1080 inch high (1/720 at 360 × 720 dpi). It gets up to 2 drops of black or yellow and up to 4 of cyan or magenta, so at
+most 12.
+
+In the print dialog every setting says **As the medium says**. Change one
+there to override the medium for one job only.
+
+### When a colour gets too much ink
+
+- **Black:** lower *Colour under pure black*. MainTop puts C, M and Y under
+  pure black at every Intensity, so black gets about 9 drops a pixel where
+  red gets 3 (at Intensity 4). This works on pure black, and only partly on colours very close to it.
+  Almost black, as in photos, and the black of a CMYK PDF, which arrives as
+  dark grey, are colours to the printer: use *Most drops a pixel* for those,
+  or *Deep black*, which turns them into full black first.
+- **Red and other mixed colours:** lower *Most drops a pixel*. Red is
+  magenta and yellow ink together. The limit lowers them together, so the
+  colour stays red, and it leaves light colours alone. Less magenta or
+  yellow ink also works, but changes the hue, and every other colour with
+  that ink.
+- **Everything:** a higher Intensity (4 or 5) gives every colour less ink,
+  black too, but pure black still gets about 9 drops a pixel at 4 (12 at 2),
+  three times as much as red. (At Intensity 1, MainTop gives pure black less
+  than at 2.)
+
+Starting points to try with the ink test (not yet checked on paper):
+
+| Material | Intensity | Colour under pure black | Most drops a pixel |
+|---|---|---|---|
+| Paper | 4 | 0.25 | 3 |
+| Thick paper | 3 | 0.3 | 4 |
+| Brown paper | 4 | 0.25 | 4 |
+| Vinyl | 2 | 0.4 | 6 |
+| Cloth (wool) | 2 | 1, with deep black | no limit |
+
+### Printing with a medium
+
+In the print dialog, choose the medium under **Medium**. From the command
+line, give the word that `lpoptions -p XP600 -l` shows after `XHGMedium`: the
+name without accents, with a dash for each space or other sign, and at most
+40 characters (*Crème paper* becomes `Creme-paper`). Upper or lower case does
+not matter. *Thick-paper* here is a medium you made yourself:
+
+```bash
+lp -d XP600 -o XHGMedium=Thick-paper design.pdf
+```
+
+```bash
+lp -d XP600 -o XHGMedium=Thick-paper -o XHGBlack=0.5 design.pdf
+```
+
+`native/xhgprint go` and `rip` take `--medium` too (see
+[native/README.md](../native/README.md#colour-table-and-rip)). A job with a
+medium that does not exist does not print: CUPS shows why (see
+[Troubleshooting](troubleshooting.md#printing-from-a-program-the-ink-or-the-medium-is-wrong)).
+
+### The media file
+
+The media are in one file, as a list with the settings that differ from
+Standard:
+
+```json
+[
+  {"name": "Thick paper", "intensity": 3, "black": 0.3, "limit": 4},
+  {"name": "Wool", "deep_black": true}
+]
+```
+
+It is `/etc/maintop-linux/media/media.json` once the queue is installed (the
+folder belongs to the user who installed it, so `xhgcal` saves without a
+password), and `~/.local/share/maintop-linux/media.json` before that;
+`cups/install.sh` takes that one over the first time. `native/xhgprint media`
+lists the media and where the file is. A name has at most 60 characters and needs a letter
+from A to Z (with or without an accent) or a digit. It cannot be *Custom* or
+*Standard*, and two names cannot differ only in upper or lower case, accents
+or signs, or only after their first 40 characters.
+
+A changed value works from the next job. The print dialog takes the list of
+names from the print queue, so a new, renamed or deleted medium changes the
+queue: `xhgcal` does that when you choose **New...** or **Delete...**, and
+asks for the administrator's password. If you cancelled that, or edited the
+file by hand, press **Update print dialog**; it only asks for the password
+when the names in the queue are different. A program that was open already
+may only show the new names after you start it again.
 
 ## Where the page lands on the media
 

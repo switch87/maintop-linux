@@ -86,6 +86,40 @@ heavy work.
   `sudo cups/install.sh`, not during a print, because it restarts CUPS.
 - If it still happens on a quiet computer, check the USB cable and the port.
 
+## Printing from a program: the ink or the medium is wrong
+
+- **Too much ink** (wet, shiny, wavy paper, colours that run): make a medium
+  for the material and find its settings with the ink test, see
+  [Media](print-from-programs.md#media).
+- **The job does not print and CUPS says `there is no medium ...`:** the job
+  asked for a medium that is not in the media file, for example one that was
+  deleted while the print dialog still showed it. Nothing is printed, so no
+  material is wasted. CUPS stops that job and goes on with the next one:
+  `lpstat -l -o XP600` shows it, with the reason after *Status:*, and
+  `cancel XP600-<number>` removes it. Choose another medium, or make the
+  medium again in `xhgcal`. On the command line, write the name as
+  `lpoptions -p XP600 -l` shows it after `XHGMedium`.
+- **CUPS says `no colour table for 360 x ... dpi at Intensity ...`:** there
+  is no colour table for the medium's Intensity at that resolution in
+  `/etc/maintop-linux/colour`. Make it once from MainTop (see
+  [Colour table and RIP](../native/README.md#colour-table-and-rip)) and run
+  `sudo cups/install.sh` again (not during a print), or give the medium an
+  Intensity that has one. The job stays in the queue, as above.
+- **A new medium is not in the print dialog:** press **Update print dialog**
+  on the Media tab of `xhgcal` (it asks for the administrator's password), and
+  start the program you print from again.
+- **The Media tab shows an error and everything on it is grey:** the media
+  file cannot be read; the tab says why and where the file is. Until it is
+  fixed, the print queue refuses every job, Standard too. Correct the file
+  (it is JSON), or write `[]` in it to start again with Standard only. Then
+  start `xhgcal` again and press **Update print dialog**. Do not delete
+  `/etc/maintop-linux/media/media.json`: `xhgcal` then saves in your own
+  folder, where the print queue does not look. (When the tab shows
+  *Standard*, only its settings are grey: Standard cannot be changed.)
+- **The black of a design does not get less ink:** *Colour under pure black*
+  works on pure black, and only partly on colours very close to it. See
+  [When a colour gets too much ink](print-from-programs.md#when-a-colour-gets-too-much-ink).
+
 ## MainTop or the menu entries don't start
 
 - The menu entries use the prefix path at the time you ran
