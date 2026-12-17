@@ -162,3 +162,11 @@ def test_inktest_writes_a_job_at_the_intensity_of_the_medium(xhgprint, tmp_path)
     done = xhgprint("inktest", "--medium", "wol", "-o", "test.xhg")
     assert done.returncode == 0 and "ink test: Wol, Intensity 4, 360 x 1080 dpi" in done.stdout
     assert Job.load(tmp_path / "test.xhg").passes
+
+
+def test_rip_prints_at_1440_dpi_with_the_1080_table(xhgprint, tmp_path):
+    done = xhgprint("rip", "black.png", "-o", "out.xhg", "--dpi", "1440")
+    assert done.returncode == 0, done.stderr
+    job = Job.load(tmp_path / "out.xhg")
+    assert int.from_bytes(job.setup[1][18:20], "little") == 1440
+    assert abs(drops(tmp_path / "out.xhg", area=144 * 576) - 8) < 0.2

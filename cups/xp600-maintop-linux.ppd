@@ -84,6 +84,7 @@
 *DefaultResolution: 1080dpi
 *Resolution 720dpi/360 x 720 dpi: "<</HWResolution[360 720]>>setpagedevice"
 *Resolution 1080dpi/360 x 1080 dpi: "<</HWResolution[360 1080]>>setpagedevice"
+*Resolution 1440dpi/360 x 1440 dpi: "<</HWResolution[360 1440]>>setpagedevice"
 *CloseUI: *Resolution
 
 *% Medium: the ink settings of a medium (media.json); cups/install.sh and xhgcal add the

@@ -39,8 +39,12 @@ size up to 1800 mm wide); the picture is printed from the top left corner
 (see [Where the page lands on the media](#where-the-page-lands-on-the-media)),
 and white space at the top is fed through without printing. Options:
 
-- **Resolution:** 360 × 720 or 360 × 1080 dpi (default). For `lp -o`:
-  `Resolution=720dpi` or `1080dpi` (also written `360x720dpi`, `360x1080dpi`).
+- **Resolution:** 360 × 720, 360 × 1080 (default) or 360 × 1440 dpi. For `lp -o`:
+  `Resolution=720dpi`, `1080dpi` or `1440dpi` (also written `360x720dpi`,
+  `360x1080dpi`, `360x1440dpi`). 360 × 1440 is the sharpest down the paper and
+  takes about 1.4 times as long as 1080; it also puts a third more ink on an
+  area than 1080 (twice as much as 720), so it usually needs a lighter
+  Intensity or a lower limit in the medium.
   Any other value prints at the queue's default resolution, with a warning
   in the job's log.
 - **Medium:** the material you print on, with its own ink settings (see

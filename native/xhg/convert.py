@@ -32,8 +32,14 @@ from . import protocol as P
 from .jobfile import Job, StreamJob
 
 NOZZLES = 180
-FEED = 107                      # paper feed per pass in lines (pass command u32 at 32)
+FEED = 107                      # paper feed per pass in lines (pass command u32 at 32), 103 at 1440 dpi
 OVERLAP = NOZZLES - 1 - FEED    # 72: the later pass's nozzles 0..72 share lines with the earlier one
+
+
+def used_nozzles(pitch):
+    """The nozzles MainTop uses: a multiple of the pitch, so 176 of the 180 at 8 passes
+    (MainTop's 1440 dpi job of 17/12 has nozzle n of pass q on line 103*q - 8*(175 - n))."""
+    return NOZZLES // pitch * pitch
 
 
 class Resolution:
@@ -42,15 +48,18 @@ class Resolution:
     def __init__(self, ydpi, setup_byte, start_byte):
         self.ydpi = ydpi
         self.pitch = ydpi // 180            # lines between two nozzles
-        self.reach = self.pitch * (NOZZLES - 1)   # nozzle n of pass q prints line FEED*q - reach + pitch*n
-        # u32 at 36 of the pass command for a feed of 107 lines, for the COEFFICIENT assumed here;
+        self.nozzles = used_nozzles(self.pitch)   # 180, or 176 at 8 passes
+        self.reach = self.pitch * (self.nozzles - 1)  # nozzle n of pass q prints line feed*q - reach + pitch*n
+        self.feed = P.regular_feed(self.pitch)    # lines per pass: 107, or 103 at 8 passes
+        self.overlap = self.nozzles - 1 - self.feed   # the later pass's nozzles 0..overlap share lines
+        # u32 at 36 of the pass command for a regular feed, for the COEFFICIENT assumed here;
         # Sender recomputes it when the board reports another one
-        self.feed_steps = P.feed_steps(FEED, ydpi, P.JOB_COEFFICIENT[ydpi], FEED)
+        self.feed_steps = P.feed_steps(self.feed, ydpi, P.JOB_COEFFICIENT[ydpi], self.feed)
         self.setup_byte = setup_byte        # last byte of the 0x35 query
         self.start_byte = start_byte        # u16 at 24 of the start and end commands
 
 
-RESOLUTIONS = {720: Resolution(720, 3, 4), 1080: Resolution(1080, 4, 6)}
+RESOLUTIONS = {720: Resolution(720, 3, 4), 1080: Resolution(1080, 4, 6), 1440: Resolution(1440, 5, 8)}
 ROWS = ((5,), (1, 0), (3, 2), (4,))                       # bits of the rows of K, C, M, Y
 OFFSET = {5: 0, 4: 64, 3: 248, 2: 312, 1: 496, 0: 560}   # row positions in records, from K
 ORIGIN = (1670, 1687)           # carriage record of the first record of pixel 0 (K row), per direction,
@@ -87,26 +96,29 @@ def _cyclic(noise, start, length):
     return (noise * ((start + length) // len(noise) + 1))[start:start + length]
 
 
-def cover(y, pitch=4):
+def cover(y, pitch=4, feed=None):
     """The passes that can print line y, as (pass, nozzle), earliest first; pitch is the
-    number of lines between two nozzles (4 at 720 dpi, 6 at 1080 dpi)."""
-    reach = pitch * (NOZZLES - 1)
+    number of lines between two nozzles (4 at 720 dpi, 6 at 1080, 8 at 1440), feed the lines
+    of a regular feed (by default MainTop's for that pitch)."""
+    feed = feed or P.regular_feed(pitch)
+    reach = pitch * (used_nozzles(pitch) - 1)
     out = []
-    for q in range(max(1, -(-y // FEED)), (y + reach) // FEED + 1):
-        n = y + reach - FEED * q
+    for q in range(max(1, -(-y // feed)), (y + reach) // feed + 1):
+        n = y + reach - feed * q
         if n % pitch == 0:
             out.append((q, n // pitch))
     return out
 
 
-def _share(nozzle):
-    return (min(max(nozzle, 0), OVERLAP) * 256 + OVERLAP // 2) // OVERLAP
+def _share(nozzle, overlap=OVERLAP):
+    return (min(max(nozzle, 0), overlap) * 256 + overlap // 2) // overlap
 
 
-def later_mask(y, nozzle, width):
+def later_mask(y, nozzle, width, overlap=OVERLAP):
     """Which pixels of line y the later of its two passes prints (1) when that pass
-    reaches it with `nozzle`."""
-    return _cyclic(NOISE, (y * 7919) % NOISE_LEN, width).translate(_below_table(_share(nozzle)))
+    reaches it with `nozzle`; overlap is the last shared nozzle (Resolution.overlap)."""
+    return _cyclic(NOISE, (y * 7919) % NOISE_LEN, width).translate(
+        _below_table(_share(nozzle, overlap)))
 
 
 @functools.lru_cache(maxsize=256)
@@ -121,8 +133,9 @@ def _from(mask, start, length):
     return mask >> 16 * start & (1 << 8 * length) - 1
 
 
-def _later720(y, nozzle, length):
-    return _from(_noise_mask(_below_table(_share(nozzle)), length), (y * 7919) % NOISE_LEN, length)
+def _later720(y, nozzle, length, overlap=OVERLAP):
+    return _from(_noise_mask(_below_table(_share(nozzle, overlap)), length),
+                 (y * 7919) % NOISE_LEN, length)
 
 
 def _picks(y, salt, length):
@@ -141,11 +154,11 @@ def _columns(plane, pixels):
 
 
 def pass_command(number, size, feed, start, ink_end, next_start, direction,
-                 feed_steps=RESOLUTIONS[720].feed_steps):
+                 feed_steps=RESOLUTIONS[720].feed_steps, regular=FEED):
     """OP_PASS payload. start, ink_end and next_start are carriage positions in 1/180 inch;
-    feed_steps is the u32 at 36 for a feed of 107 lines (see Resolution)."""
+    feed_steps is the u32 at 36 for a regular feed of `regular` lines (see Resolution)."""
     return (struct.pack("<HH", P.OP_PASS, P.CONST) + bytes(4) + struct.pack("<I", size) + bytes(16)
-            + struct.pack("<HHII", number, 0, feed, feed * feed_steps // FEED) + bytes(4)
+            + struct.pack("<HHII", number, 0, feed, feed * feed_steps // regular) + bytes(4)
             + struct.pack("<6H", SPEED, start, ink_end, next_start, SPEED, 0x0301)
             + bytes([direction, 0xFF, 1 if size and direction == 0 else 0])).ljust(P.CMD_PAYLOAD, b"\0")
 
@@ -211,16 +224,16 @@ class _Lines:
 def _rows(lines, q, rich_black, res):
     """{nozzle: (row ints for bits 0..5)} of pass q, before placing them on the carriage."""
     out = {}
-    for n in range(NOZZLES):
-        y = FEED * q - res.reach + res.pitch * n
+    for n in range(res.nozzles):
+        y = res.feed * q - res.reach + res.pitch * n
         if not 0 <= y < len(lines):
             continue
         ink = lines.ink(y)
         if ink is None:
             continue
-        both = cover(y, res.pitch)
+        both = cover(y, res.pitch, res.feed)
         if len(both) == 2:
-            mask = _later720(y, both[1][1], lines.length)
+            mask = _later720(y, both[1][1], lines.length, res.overlap)
             if q == both[0][0]:
                 mask = ~mask
             ink = tuple(tuple(v & mask for v in plane) for plane in ink)
@@ -274,7 +287,7 @@ def _place(rows, direction, length):
 
 def _check(mrl):
     if mrl.xdpi != 360 or mrl.ydpi not in RESOLUTIONS:
-        raise ConvertError(f"only 360 x 720 and 360 x 1080 dpi are understood yet "
+        raise ConvertError(f"only 360 x 720, 360 x 1080 and 360 x 1440 dpi are understood yet "
                            f"(this file: {mrl.xdpi} x {mrl.ydpi})")
     if mrl.colours != 4:
         raise ConvertError(f"only 4 colours are understood yet (this file: {mrl.colours})")
@@ -287,9 +300,9 @@ def _passes(mrl, rich_black, res):
     rich_black = rich_black and not getattr(mrl, "rich_black_done", False)
     lines = _Lines(mrl)
     pending, skipped, number, made = None, 0, 0, 0
-    for q in range(1, (len(lines) - 1 + res.reach) // FEED + 1):
+    for q in range(1, (len(lines) - 1 + res.reach) // res.feed + 1):
         rows = _rows(lines, q, rich_black, res)
-        lines.forget_before(FEED * (q + 1) - res.reach)
+        lines.forget_before(res.feed * (q + 1) - res.reach)
         if not rows:
             skipped += 1
             continue
@@ -299,18 +312,18 @@ def _passes(mrl, rich_black, res):
         if pending is not None:
             number += 1
             pdata, pstart, pend, pdir = pending
-            yield (pass_command(number, len(pdata), FEED, pstart, pend, start, pdir, res.feed_steps),
-                   pdata)
+            yield (pass_command(number, len(pdata), res.feed, pstart, pend, start, pdir,
+                                res.feed_steps, res.feed), pdata)
         if skipped:
             number += 1
-            yield pass_command(number, 0, FEED * skipped, 0, 0, 0, 0, res.feed_steps), b""
+            yield pass_command(number, 0, res.feed * skipped, 0, 0, 0, 0, res.feed_steps, res.feed), b""
             skipped = 0
         pending = (data, start, ink_end, direction)
     if pending is None:
         raise ConvertError("there is nothing to print in this file")
     data, start, ink_end, direction = pending
-    yield (pass_command(number + 1, len(data), FEED, start, ink_end, ink_end, direction,
-                        res.feed_steps), data)
+    yield (pass_command(number + 1, len(data), res.feed, start, ink_end, ink_end, direction,
+                        res.feed_steps, res.feed), data)
 
 
 def _job_id(job_id):

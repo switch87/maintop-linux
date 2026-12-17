@@ -107,18 +107,23 @@ the same print were kept:
   value 3;
 - a photo of 40 × 46 mm at 360×720 dpi, 17 passes, with pixel values 1, 2
   and 3;
-- the same photo at 360×1080 dpi, 24 passes.
+- the same photo at 360×1080 dpi, 24 passes;
+- the same photo at 360×1440 dpi, 33 passes (2026-12-17).
 
 Every drop lands on an ink pixel of its spool file. MainTop shifts some
 passes by 2 records (one pixel); see **Start** below.
 
 - **Lines.** The nozzles are 1/180 inch apart: 4 lines at 720 dpi, 6 at
-  1080 dpi (the *pitch*; 3 at 540 dpi in the one job recorded there). Nozzle *n* of pass *p* prints line
+  1080 dpi, 8 at 1440 dpi (the *pitch*; 3 at 540 dpi in the one job recorded there). Nozzle *n* of pass *p* prints line
   *y = 107·p − pitch·(179 − n)* of the picture, where line 0 is the first
   line of the spool file. The 107 is the u32 at offset 32 of the pass
   command, so that field is the paper feed in lines. Because 107 is not a
   multiple of the pitch, successive passes fill different lines, so 4 (or 6)
-  passes complete the picture between the nozzles.
+  passes complete the picture between the nozzles. At 1440 dpi MainTop uses
+  176 nozzles (a multiple of the pitch) and feeds 103 lines: nozzle *n*
+  (0 to 175) prints line *y = 103·p − 8·(175 − n)*, and 8 passes fill the
+  lines between the nozzles. In both cases the later of two passes on a line
+  reaches it with nozzle 0 to 72.
 - **Columns.** Each 360 dpi pixel covers two records (two 720 dpi
   columns). The rows sit side by side on the carriage. Counted in records
   from the K row, the other rows are at: Y +64, M +248 and +312, C +496 and
@@ -171,12 +176,13 @@ Other details it copies from MainTop's jobs:
   with a longer feed (a multiple of 107) takes their place; MainTop starts
   every job with such a pass when the picture does not start at the top.
 - The u32 at offset 36 is the paper feed in motor steps (about 12,890 per
-  inch): 1916 per 107 lines at 720 dpi, 1277 at 1080 dpi. MainTop computes it
+  inch): 1916 per 107 lines at 720 dpi, 1277 at 1080 dpi, 922 per 103 lines
+  at 1440 dpi. MainTop computes it
   from the COEFFICIENT in the board's answer to `0x35` (u16 at payload offset
-  8; 8070 at 720 and 1080, 5645 at 540): steps per line = 409,600 × 10,000 /
+  8; 8070 at 720, 1080 and 1440, 5645 at 540): steps per line = 409,600 × 10,000 /
   (coefficient × ydpi × 39.37008), and the steps of a feed are feed × steps per
   line cut to a whole number, plus 1 if the fraction is 0.6 or more; a feed of
-  *k* × 107 lines gets *k* times the steps of 107. The converter assumes this
+  *k* × 107 (or 103) lines gets *k* times the steps of one feed. The converter assumes this
   board's coefficients (`JOB_COEFFICIENT` in
   [`xhg/protocol.py`](../native/xhg/protocol.py)); when the board answers
   another one for the job's resolution, the sender computes the steps of every
@@ -191,8 +197,8 @@ Other details it copies from MainTop's jobs:
   columns (rounded up to a multiple of 32), the height in lines and the
   resolution.
 - Two bytes follow the vertical resolution: the last byte of the `0x35`
-  query (2 at 540, 3 at 720, 4 at 1080 dpi) and the u16 at offset 24 of the
-  start and end commands (3, 4 and 6: the number of lines between nozzles).
+  query (2 at 540, 3 at 720, 4 at 1080, 5 at 1440 dpi) and the u16 at offset 24 of the
+  start and end commands (3, 4, 6 and 8: the number of lines between nozzles).
 
 ## Still unknown
 

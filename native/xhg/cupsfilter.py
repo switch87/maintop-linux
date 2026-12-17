@@ -33,7 +33,7 @@ DEFAULTS = {"Resolution": "1080dpi", "XHGMedium": "Standard", "XHGRichBlack": "T
 BANNERS = (b"#PDF-BANNER", b"#CUPS-BANNER")
 # The Resolution choices of the PPD, as (xdpi, ydpi). Keep the names: CUPS keeps a queue's
 # default only while the PPD has its choice (see cupsqueue.ppd).
-RESOLUTIONS = {"720dpi": (360, 720), "1080dpi": (360, 1080)}
+RESOLUTIONS = {"720dpi": (360, 720), "1080dpi": (360, 1080), "1440dpi": (360, 1440)}
 
 
 def test_page(banner):
@@ -157,7 +157,8 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         stderr.write(f"ERROR: {e}\n")
         return 1
     deep, intensity = rip.DEEP_BLACK if medium.deep_black else None, medium.intensity
-    path = os.path.join(tables, chart.table_name(ydpi, intensity, xdpi))
+    path = (chart.find_table(tables, ydpi, intensity, xdpi)
+            or os.path.join(tables, chart.table_name(ydpi, intensity, xdpi)))
     if not os.path.exists(path):
         stderr.write(f"ERROR: no colour table for {xdpi} x {ydpi} dpi at Intensity {intensity:g} "
                      f"at {path}; install it with cups/install.sh\n")

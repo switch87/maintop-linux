@@ -81,6 +81,23 @@ def default_table(ydpi, intensity=INTENSITY, xdpi=360):
     return os.path.join(base, "maintop-linux", "colour", table_name(ydpi, intensity, xdpi))
 
 
+SAME_PER_PIXEL = (720, 1080)    # tables that also serve the other vertical resolutions at 360 across
+
+
+def find_table(folder, ydpi, intensity=INTENSITY, xdpi=360):
+    """The colour table in `folder` for a resolution and Intensity, or None. At 360 dpi across
+    a table measured at another vertical resolution serves as well: MainTop's raster has the
+    same values per pixel at 720, 1080 and 1440 dpi down (measured within 0.001, 17/12/2026)."""
+    names = [table_name(ydpi, intensity, xdpi)]
+    if xdpi == 360:
+        names += [table_name(y, intensity) for y in SAME_PER_PIXEL if y != ydpi]
+    for name in names:
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            return path
+    return None
+
+
 def save_table(path, table, ydpi, source, xdpi=360):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "wb") as f:

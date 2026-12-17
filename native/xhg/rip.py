@@ -139,7 +139,7 @@ def rip(rgb, table, ydpi, thresholds=None, deep_black=None, ink=inks.ALL, rich_b
 class StreamRaster:
     """A raster made band by band from a source while convert() reads its lines.
 
-    convert() reads each pass's lines over a window of up to 1080 lines and goes back for
+    convert() reads each pass's lines over a window of up to 1400 lines and goes back for
     the next pass, so the last KEEP bands stay; older bands are never asked again. The next
     `ahead` bands are made at the same time in `workers` threads (pdftoppm is a process of
     its own and numpy releases the interpreter lock), so the printer rarely waits for one.

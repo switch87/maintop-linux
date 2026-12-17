@@ -127,7 +127,7 @@ def test_filter_knows_each_resolution(tmp_path, value, ydpi):
 @pytest.mark.parametrize("options, ppd, unknown, ydpi", [
     ("Resolution=720x1440dpi", "*DefaultResolution: 1080dpi\n", "720x1440dpi", 1080),     # not 360 x 720
     ("Resolution=720x1440dpi", None, "720x1440dpi", 1080),
-    ("Resolution=1440dpi", "*DefaultResolution: 720dpi\n", "1440dpi", 720),
+    ("Resolution=540dpi", "*DefaultResolution: 720dpi\n", "540dpi", 720),
     ("Resolution=720", "*DefaultResolution: 1080dpi\n", "720", 1080),
     ("", "*DefaultResolution: 720x1440dpi\n", "720x1440dpi", 1080),        # a queue default it does not know
 ])
@@ -382,6 +382,17 @@ def test_the_queue_takes_the_test_page_itself():
     # CUPS gives the banner itself to xhgrip, which knows the test page
     for kind, cost in (("vnd.cups-pdf", 10), ("vnd.cups-pdf-banner", 0), ("vnd.cups-banner", 0)):
         assert f'*cupsFilter2: "application/{kind} application/vnd.xhg-stream {cost} xhgrip"' in text
+
+
+@tools
+def test_filter_prints_at_1440_dpi_with_the_720_table(tmp_path):
+    pdf, tables = make_pdf(tmp_path, SVG), save_tables(tmp_path / "colour")
+    os.remove(os.path.join(tables, "1080-i2.npz"))
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "gert", "test", "1", "Resolution=1440dpi", str(pdf)],
+                         io.BytesIO(), out, err, tables=tables, environ=ENV)
+    assert rc == 0, err.getvalue()
+    assert b"6801a005" in out.getvalue()[:4096]          # 360 and 1440 dpi in the 0x35 query
 
 
 def test_filter_needs_the_colour_table(tmp_path):

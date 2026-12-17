@@ -10,13 +10,13 @@
   xhgprint info JOB.xhg              show what is in a job file
   xhgprint mrl SPOOL.mrl             show what is in a MainTop spool file (MRL)
   xhgprint convert SPOOL.mrl -o JOB.xhg
-                                     turn a spool file into a job file (360 x 720 or 1080 dpi)
+                                     turn a spool file into a job file (360 x 720, 1080 or 1440 dpi)
   xhgprint chart -o CHART.png        write the colour chart (for the colour table)
   xhgprint measure CHART.prn [--intensity N] [-o TABLE.npz]
                                      measure MainTop's raster of the chart into a colour table
-  xhgprint rip FILE [--width MM] [--dpi 720|1080] -o JOB.xhg
+  xhgprint rip FILE [--width MM] [--dpi 720|1080|1440] -o JOB.xhg
                                      turn a PDF, SVG, PNG, JPEG or TIFF into a job file
-  xhgprint go FILE [--width MM] [--dpi 720|1080]
+  xhgprint go FILE [--width MM] [--dpi 720|1080|1440]
                                      rasterise and print in one go, while it is made (asks first)
   xhgprint media [--ppd FILE]        list the media (named ink settings), or write the PPD with them
   xhgprint inktest [--medium NAME] [-o JOB.xhg]
@@ -174,13 +174,15 @@ def _medium(a):
 
 def _colour_table(a, intensity, xdpi=360):
     from xhg import chart
-    path = a.table or chart.default_table(a.dpi, intensity, xdpi)
+    own = chart.default_table(a.dpi, intensity, xdpi)
+    path = a.table or chart.find_table(os.path.dirname(own), a.dpi, intensity, xdpi) or own
     if not os.path.exists(path):
         sys.exit(f"xhgprint: no colour table for {xdpi} x {a.dpi} dpi at Intensity {intensity:g} "
                  f"at {path}; see native/README.md, 'Colour table'")
     table, ydpi = chart.load_table(path)
     made = (chart.table_xdpi(path), ydpi)
-    if made != (xdpi, a.dpi):
+    # a table found for another vertical resolution at 360 across serves as well (find_table)
+    if made != (xdpi, a.dpi) and (a.table or made[0] != xdpi):
         sys.exit(f"xhgprint: {path} is for {made[0]} x {made[1]} dpi, not {xdpi} x {a.dpi}")
     return table
 
@@ -362,7 +364,7 @@ def _send(job):
 
 def _medium_arguments(p):
     p.add_argument("--medium", default="Standard", help="the medium's ink settings (xhgprint media lists them)")
-    p.add_argument("--dpi", type=int, choices=(720, 1080), default=1080, help="vertical resolution")
+    p.add_argument("--dpi", type=int, choices=(720, 1080, 1440), default=1080, help="vertical resolution")
     p.add_argument("--intensity", type=float,
                    help="MainTop's Intensity: 1 (most ink) .. 5 (least ink), default the medium's (2 for "
                         "Standard); needs its colour table")

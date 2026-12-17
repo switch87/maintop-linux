@@ -102,7 +102,9 @@ heavy work.
 - **CUPS says `no colour table for 360 x ... dpi at Intensity ...`:** there
   is no colour table for the medium's Intensity at that resolution in
   `/etc/maintop-linux/colour`: for 360 × 1080 dpi at Intensity 2 that is
-  `1080-i2.npz`. A table measured at 720 dpi across (`720x1080-i2.npz`) does
+  `1080-i2.npz`. At 360 dpi across a table for another vertical resolution
+  serves as well (`720-i2.npz` for 1440, for example: MainTop's raster is the
+  same per pixel). A table measured at 720 dpi across (`720x1080-i2.npz`) does
   not count. Make it once from MainTop (see
   [Colour table and RIP](../native/README.md#colour-table-and-rip)) and run
   `sudo cups/install.sh` again (not during a print), or give the medium an

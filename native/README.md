@@ -71,12 +71,12 @@ native/xhgprint convert job.prn -o job.xhg
 `convert` turns a spool file into a job file, following
 [From pixels to drops](../docs/protocol.md#from-pixels-to-drops). To get the
 spool file, print from MainTop DTP with **Print to File** (Print →
-Properties: v360x720 or v360x1080, Auto-set Paper). Only 360×720 and
-360×1080 dpi with 4 colours are supported, because those are the cases
+Properties: v360x720, v360x1080 or v360x1440, Auto-set Paper). Only 360×720,
+360×1080 and 360×1440 dpi with 4 colours are supported, because those are the cases
 traced on real prints (see [Higher resolutions](../docs/higher-resolutions.md)
 for the other modes); the drops per pixel value are the same at every
-Intensity setting. For the three traced prints (a test design and a photo at
-720 dpi, the photo at 1080 dpi), the converted job gives the same number of
+Intensity setting. For the four traced prints (a test design and a photo at
+720 dpi, the photo at 1080 and at 1440 dpi), the converted job gives the same number of
 drops per colour and line as MainTop's own job, and printed, it looks the
 same. Where MainTop makes a pseudo-random choice
 (which pass prints a shared line, which place a single drop gets), the

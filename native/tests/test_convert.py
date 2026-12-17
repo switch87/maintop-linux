@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 from xhg import convert                  # noqa: E402
+from xhg import protocol as P             # noqa: E402
 from xhg.mrl import MrlFile               # noqa: E402
 from test_mrl import esc_s, header, line  # noqa: E402
 
@@ -54,6 +55,8 @@ def drops_by_column(job):
     """Every drop of a job as a count per (row bit, x, y, column of the pixel)."""
     out = collections.Counter()
     pitch = u16(job.setup[1], 18) // 180           # lines between nozzles: vertical dpi / 180
+    feed = P.regular_feed(pitch)                   # 107, or 103 at 8 passes (1440 dpi)
+    top = 180 // pitch * pitch - 1                 # highest nozzle used: 179, or 175 at 8 passes
     q = 1                                          # pass number, counting skipped passes
     for command, data in job.passes:
         d, start = command[56], u16(command, 46)
@@ -64,8 +67,8 @@ def drops_by_column(job):
                 for b in range(6):
                     if v >> b & 1:
                         x2 = a - ORIGIN[d] - OFFSET[b]
-                        out[(b, x2 // 2, 107 * q - pitch * (179 - n), x2 % 2)] += 1
-        q += u32(command, 32) // 107
+                        out[(b, x2 // 2, feed * q - pitch * (top - n), x2 % 2)] += 1
+        q += u32(command, 32) // feed
     return out
 
 
@@ -115,6 +118,33 @@ def test_lines_and_nozzles_at_1080_dpi():
         assert all(107 * q - 6 * (179 - n) == y and 0 <= n < 180 for q, n in c)
 
 
+def test_lines_and_nozzles_at_1440_dpi():
+    # at 360 x 1440 dpi the nozzles are 8 lines apart and a pass feeds 103 lines
+    # (MainTop's photo job of 17/12)
+    for y in range(3000):
+        c = convert.cover(y, pitch=8)
+        assert 1 <= len(c) <= 2
+        assert all(103 * q - 8 * (175 - n) == y and 0 <= n < 176 for q, n in c)
+
+
+def test_every_drop_lands_on_its_pixel_and_row_at_1440_dpi():
+    pixels = random_pixels(40, 1200, seed=6)
+    job = convert.convert(image(40, 1200, pixels, ydpi=1440), rich_black=False)
+    assert drops(job) == expected(pixels)
+    assert all(u32(c, 36) == u32(c, 32) // 103 * 922 for c, _ in job.passes)
+
+
+def test_job_commands_like_maintop_at_1440_dpi():
+    # MainTop's photo job of 17/12: 566 x 2579 pixels at 360 x 1440 dpi (40 x 46 mm)
+    job = convert.convert(image(566, 30, {(K, 1, 29)}, page_height=2579, ydpi=1440))
+    pad = lambda h: bytes.fromhex(h).ljust(94, b"\0")         # noqa: E731
+    assert job.setup[1].ljust(94, b"\0") == pad(
+        "01 00 31 86 48 06 35 00 80 04 00 00 13 0a 00 00 68 01 a0 05 68 01 ff ff 02 04 03 26 05")
+    start = "31 86 2d 00 00 00 29 00 00 00 00 00 48 06 00 00 00 00 00 00 03 00 08 00"
+    assert job.start.ljust(94, b"\0") == pad("03 00 " + start)
+    assert job.end.ljust(94, b"\0") == pad("09 00 " + start)
+
+
 def test_every_drop_lands_on_its_pixel_and_row_at_1080_dpi():
     pixels = random_pixels(40, 700, seed=5)
     job = convert.convert(image(40, 700, pixels, ydpi=1080), rich_black=False)
@@ -139,6 +169,9 @@ def test_two_passes_share_a_line_by_nozzle():
     assert abs(mask.count(1) / 20000 - 46 / 72) < 0.02
     assert convert.later_mask(33, 0, 1000).count(1) == 0
     assert convert.later_mask(33, 72, 1000).count(1) == 1000
+    # at 1440 dpi a pass feeds 103 lines with 176 nozzles, so again nozzles 0..72 share lines
+    assert convert.Resolution(1440, 5, 8).overlap == 72
+    assert convert.later_mask(33, 72, 1000, overlap=76).count(1) < 1000
 
 
 def test_a_black_pixel_lands_where_maintop_put_it():
@@ -263,13 +296,16 @@ def test_pass_command_like_maintop():
     skip = convert.pass_command(1, 0, 1498, 0, 0, 0, 0)
     assert u32(skip, 36) == 26824 and skip[56:59] == b"\x00\xff\x00"
     assert convert.pass_command(1, 545792, 107, 418, 1172, 1177, 0)[58] == 1
+    # the first, skipping pass of MainTop's 1440 dpi job of 17/12: three feeds of 103 lines
+    assert u32(convert.pass_command(1, 0, 309, 0, 0, 0, 0, feed_steps=922, regular=103), 36) == 2766
 
 
 def test_feed_steps_come_from_the_boards_coefficient():
-    # MainTop's 1916 and 1277 for COEFFICIENT 8070; 3652 for 540 dpi (5645), which stays refused
-    assert [convert.RESOLUTIONS[ydpi].feed_steps for ydpi in (720, 1080)] == [1916, 1277]
+    # MainTop's 1916, 1277 and 922 for COEFFICIENT 8070; 3652 for 540 dpi (5645), which stays refused
+    assert [convert.RESOLUTIONS[ydpi].feed_steps for ydpi in (720, 1080, 1440)] == [1916, 1277, 922]
+    assert [convert.RESOLUTIONS[ydpi].feed for ydpi in (720, 1080, 1440)] == [107, 107, 103]
     assert convert.Resolution(540, 2, 3).feed_steps == 3652
-    assert sorted(convert.RESOLUTIONS) == [720, 1080]
+    assert sorted(convert.RESOLUTIONS) == [720, 1080, 1440]
 
 
 def test_job_commands_like_maintop():

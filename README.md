@@ -39,8 +39,8 @@ Experimental:
 - The [native sender](native) talks to the board without Wine. It resends
   jobs that were recorded from the vendor software (its first test print, a
   calibration pattern, came out right), and can turn a MainTop spool file
-  into print data itself (360×720 and 360×1080 dpi, photos included; three
-  small test prints looked the same as MainTop's). It can also rasterise
+  into print data itself (360×720, 360×1080 and 360×1440 dpi, photos
+  included; small test prints looked the same as MainTop's). It can also rasterise
   PDF, SVG, PNG, JPEG and TIFF itself (`xhgprint rip`, or `xhgprint go` to
   print while it rasterises), with colours measured once
   from MainTop; a photo of 214 × 277 mm printed that way looked like

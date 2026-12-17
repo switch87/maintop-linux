@@ -83,3 +83,15 @@ def test_a_table_from_before_xdpi_is_for_360_across(tmp_path):
         np.savez(f, table=table, ydpi=720, source="chart_v360x720.prn")
     got, ydpi = chart.load_table(path)
     assert ydpi == 720 and chart.table_xdpi(path) == 360
+
+
+def test_a_table_serves_every_vertical_resolution_at_360_across(tmp_path):
+    # MainTop's raster has the same values per pixel at 720, 1080 and 1440 dpi down (17/12/2026)
+    table = np.zeros((17, 17, 17, 4, 3), np.float32)
+    chart.save_table(tmp_path / "720-i2.npz", table, 720, "test")
+    assert chart.find_table(str(tmp_path), 1440, 2) == str(tmp_path / "720-i2.npz")
+    assert chart.find_table(str(tmp_path), 1080, 2) == str(tmp_path / "720-i2.npz")
+    chart.save_table(tmp_path / "1440-i2.npz", table, 1440, "test")
+    assert chart.find_table(str(tmp_path), 1440, 2) == str(tmp_path / "1440-i2.npz")
+    assert chart.find_table(str(tmp_path), 1440, 3) is None
+    assert chart.find_table(str(tmp_path), 720, 2, xdpi=720) is None      # across, it does not
