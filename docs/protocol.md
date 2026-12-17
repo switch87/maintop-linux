@@ -112,7 +112,7 @@ Every drop lands on an ink pixel of its spool file. MainTop shifts some
 passes by 2 records (one pixel); see **Start** below.
 
 - **Lines.** The nozzles are 1/180 inch apart: 4 lines at 720 dpi, 6 at
-  1080 dpi (the *pitch*). Nozzle *n* of pass *p* prints line
+  1080 dpi (the *pitch*; 3 at 540 dpi in the one job recorded there). Nozzle *n* of pass *p* prints line
   *y = 107·p − pitch·(179 − n)* of the picture, where line 0 is the first
   line of the spool file. The 107 is the u32 at offset 32 of the pass
   command, so that field is the paper feed in lines. Because 107 is not a
@@ -170,7 +170,12 @@ Other details it copies from MainTop's jobs:
   with a longer feed (a multiple of 107) takes their place; MainTop starts
   every job with such a pass when the picture does not start at the top.
 - The u32 at offset 36 is the paper feed in motor steps (about 12,890 per
-  inch): 1916 per 107 lines at 720 dpi, 1277 at 1080 dpi.
+  inch): 1916 per 107 lines at 720 dpi, 1277 at 1080 dpi. MainTop computes it
+  from the COEFFICIENT in the board's answer to `0x35` (u16 at payload offset
+  8; 8070 at 720 and 1080, 5645 at 540): steps per line = 409,600 × 10,000 /
+  (coefficient × ydpi × 39.37008), and the steps of a feed are feed × steps per
+  line cut to a whole number, plus 1 if the fraction is 0.6 or more. See
+  [Higher resolutions](higher-resolutions.md).
 - u16 at 48 is where the ink of the pass ends (rounded to 1/180 inch),
   u16 at 50 where the next pass starts.
 - Byte 58 is 1 in passes with data that go in direction 0, otherwise 0.
@@ -187,8 +192,9 @@ Other details it copies from MainTop's jobs:
 
 - The meaning of most job parameters (sub-command `0x35`) and pass fields
   (u16 at 44, 52 and 54).
-- Other resolutions. A recorded job at 360×540 dpi used other feeds and
-  step counts that do not follow the rule above.
+- Other resolutions: 1440 dpi down and 720 dpi across were never recorded.
+  The one job at 360×540 dpi follows the rules above with pitch 3; only its
+  coefficient differs. See [Higher resolutions](higher-resolutions.md).
 - The exact mask that shares a line between two passes.
 - Colour management and halftoning: done by MainTop and its curve.
 

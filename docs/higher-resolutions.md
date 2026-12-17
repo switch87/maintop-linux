@@ -1,0 +1,167 @@
+# Higher resolutions
+
+The native driver prints at 360 × 720 and 360 × 1080 dpi, the two modes that were
+traced byte for byte against MainTop's output. MainTop's curve for this printer
+(XP1H_ECO) offers eight modes: 360 or 720 dpi across, by 540, 720, 1080 or 1440 dpi
+down. This page collects what is known about the other modes (researched on
+2026-12-17) and what is still needed to print them natively, above all 720 × 1440.
+
+Status: research. Nothing on this page is implemented yet.
+
+## The modes
+
+The head has 180 nozzles, 1/180 inch apart, in six rows (K Y M M C C). Down the paper,
+a mode fills the lines between the nozzles with passes that are fed a little less than
+a head length each. Across, the carriage fires a drop wherever the data says.
+
+| Mode (across × down) | Passes per band | Feed per pass | Passes per 100 mm | Status |
+|---|---|---|---|---|
+| 360 × 540 | 3 | 107 lines, 5.03 mm | 20 | one MainTop job recorded, not supported |
+| 360 × 720 | 4 | 107 lines, 3.78 mm | 26 | supported |
+| 360 × 1080 | 6 | 107 lines, 2.52 mm | 40 | supported |
+| 360 × 1440 | 8 | 103 lines, 1.82 mm (predicted) | 55 | not recorded |
+| 720 × 540 to 720 × 1440 | as above | as above | as above, or more | not recorded |
+
+The passes per 100 mm give the print time: 360 × 1440 takes about 1.4 times as long
+as 360 × 1080, twice as long as 360 × 720. The 720-across modes take at least as long;
+whether the carriage also moves slower is not known.
+
+What a mode gives:
+
+- **More lines down** (1440 instead of 1080) put the drops closer together down the
+  paper. MainTop's raster has the same values per pixel at every vertical resolution
+  (the colour tables measured at 720 and 1080 differ by less than 0.001 on average),
+  so more lines also means more ink per area: 1.5 times at 1080 and 2 times at 1440,
+  compared with 720. A 1440 mode needs a lighter Intensity or a lower limit on most
+  materials. MainTop's curve has its own ink limits for 720 × 1440 (0.81 to 0.9).
+- **More columns across** (720 instead of 360) halve the pixel width. That is what
+  sharpens small text, thin lines and edges across the paper. A 360 dpi pixel already
+  has two drop places per row (two 720 dpi columns); whether 720 across also gives
+  finer drop places is one of the open points below.
+
+## What is known
+
+These rules come from MainTop's driver (`xhgi.dll`, read statically), checked against
+the recorded MainTop jobs at 540, 720 and 1080 dpi. `xhgprint verify` rebuilds every
+recorded job, including the one at 360 × 540, byte for byte.
+
+- **Passes.** The number of passes per band (the *pitch*, lines between nozzles) is
+  the vertical resolution divided by 180: 3, 4, 6, 8. The horizontal resolution plays
+  no part in it.
+- **Feed.** The board reports a FEATHER DEPTH of 60 %, which the driver turns into
+  72 nozzles of overlap. Of the remaining 108 nozzles it uses a multiple of the pitch,
+  and feeds one line less: 107 lines at 3, 4 and 6 passes, but 103 at 8 passes
+  (104 nozzles). The 103 comes from the driver's rule only; no 1440 job has been
+  recorded.
+- **Motor steps.** The board answers the job query (`0x35`) with a COEFFICIENT for the
+  pass count (u16 at payload offset 8): the paper advance in 0.1 mm per 409,600
+  motor pulses (VERTI-AXIS PULSES). The driver computes the steps per line once per
+  job, as 409,600 × 10,000 / (coefficient × ydpi × 39.37008), and the steps of a feed
+  as feed × steps per line, cut to a whole number, plus 1 if the fraction is 0.6 or
+  more. This gives the recorded 1916 (720 dpi, coefficient 8070), 1277 (1080, 8070)
+  and 3652 (540, 5645), and predicts 922 at 1440 (8070). The native driver has 1916
+  and 1277 built in; for new modes it should use the board's answer.
+- **The coefficient per pass count.** The board's table (see
+  [board parameters](board-parameters.md#answer-to-0x30)) has 5645 for 3 passes and
+  8070 for 4, 6 and 8 passes on ECO and Photo media; DYE media have 5645 at 8 passes.
+  540 therefore feeds 43 % more paper per line than 720 and 1080 would. Whether 5645
+  is calibrated on this printer is not known.
+- **Lines at 540.** Nozzle *n* of a pass prints line *Q − 3·(179 − n)*, with *Q* the
+  feed so far, and a line under two passes is shared with the same gradual split as
+  at 720 and 1080 (see [From pixels to drops](protocol.md#from-pixels-to-drops)).
+  With a 540 entry for its feed steps and setup bytes, the converter makes the same
+  job commands as MainTop.
+- **Setup bytes.** The last byte of the `0x35` query is a class of the vertical
+  resolution: 0 at 180, 1 at 360, 2 at 540, 3 at 720, 4 at 1080, 5 at 1440 (the last
+  two from the driver only). The u16 at offset 24 of the start and end commands is the
+  pitch.
+- **Across.** The driver accepts 360 and 720 dpi across, nothing else, and always
+  turns a 2-bit pixel into two records. Its position arithmetic suggests that a record
+  is 1/1440 inch at 720 dpi across, but it uses the same row offsets (64, 248, 312,
+  496 and 560 records from K) as at 360, which only fit 1/720 inch. One recorded job
+  settles this.
+- **No ink-free way to get the board's data.** The driver opens the USB device before
+  it reads the job, and stops when there is no printer. The Print Manager's export
+  gives the spool file, not the board's data. So every new family of modes needs one
+  small real print, recorded with ezusbwine.
+- **Print to File** writes the same raster as a real print (the spool file of a print
+  is the same file with 4 extra bytes in front), so a Print to File made just before a
+  print pairs with that print's recording.
+
+## What is needed
+
+### 1. Print to File in MainTop (no ink, no paper)
+
+In MainTop DTP, as in [Colour table and RIP](../native/README.md#colour-table-and-rip),
+print the colour chart to a file at:
+
+- **v360x1440**, Intensity 2: to check that the 360 × 720 table can be used;
+- **v720x720**, Intensity 2: the first raster at 720 across;
+- **v720x1440**, Intensity 2.
+
+Name them `chart_v360x1440_i2.prn` and so on, and set the properties back afterwards.
+Each takes about five minutes. Measure them with `xhgprint measure ... -o NAME.npz`
+and a new name: without `-o`, a 720 × 720 chart would overwrite the 360 × 720 table,
+which has the same name today.
+
+If the tables match the existing ones, the new modes need no new charts. If not, each
+mode needs charts at the Intensities the media use (2, 3 and 4).
+
+### 2. Three small real prints (ink, with someone at the printer)
+
+The 40 × 46 mm photo used for the earlier traces is big enough: it spans a full cycle
+of passes at every resolution. For each of **v720x1440**, **v360x1440** and
+**v720x720**, in that order:
+
+1. Print to File with exactly the settings of the print, and keep the file.
+2. Print the same design with the same settings. ezusbwine records it.
+3. Write down the properties (mode, Intensity, direction, speed, quality).
+
+Each print uses about 8 to 10 cm of material and a few million drops. Optionally,
+create the folder `C:\PrinterLog` in the Wine prefix first: the driver then writes its
+own log of passes and steps during the print.
+
+From each pair come the job query and the board's answer (the coefficient at 8 passes,
+the 720-across width field), the feed and steps, which nozzle prints which line, how a
+pixel at 720 across turns into drops, and how two passes share a line at 8 passes.
+
+### 3. Code
+
+Without new recordings:
+
+- feed steps from the coefficient in the board's answer to `0x35`, instead of the
+  built-in 1916 and 1277;
+- the horizontal resolution as a parameter in the RIP, the raster, the sources and the
+  ink test, which assume 360 across today;
+- colour table names with both resolutions (for example `720x720-i2.npz`), falling
+  back to today's names for 360 across;
+- CUPS: an explicit list of Resolution choices. The filter now reads every choice that
+  starts with "720" as 360 × 720, so a `720x1440dpi` choice would print at 360 × 720.
+  The names `720dpi` and `1080dpi` must stay, or the queue loses its saved default;
+- media limits per mode, or a limit that means the same ink per area in every mode:
+  *Most drops a pixel* counts drops per 360 dpi pixel, so the same number lets
+  through 1.33 times the ink per area at 1440 that it does at 1080.
+
+After the recordings:
+
+- 360 × 1440: a resolution entry with 8 passes and its own feed; the line geometry
+  assumes a feed of 107 everywhere today (`FEED` in
+  [`convert.py`](../native/xhg/convert.py)).
+- 720 across: how a pixel maps to records and drops, rich black, and the width in the
+  job query.
+- Reference tests for each mode from the recorded pairs.
+
+### 4. Ink test
+
+Print the ink test at each new mode on each material and set the media for it.
+
+## Open questions
+
+- Is the 3-pass coefficient 5645 right for this printer? The 360 × 540 A3 print of
+  2026-12-06 (about 22:45) would show it: if 5645 is wrong, that print came out about
+  43 % taller than the design, with white bands.
+- Does the board answer 8070 at 8 passes, and does the 1440 feed really go to 103
+  lines? The first 1440 recording shows both.
+- Does the carriage move slower, or only in one direction, at 720 across or at 1440?
+- What do the 0x35 bytes 22 to 27 and the spool header tags 0x50 and 0x51 (1 at 720,
+  2 at 1080) mean, and do they change in the new modes?

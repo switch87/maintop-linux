@@ -73,7 +73,8 @@ native/xhgprint convert job.prn -o job.xhg
 spool file, print from MainTop DTP with **Print to File** (Print →
 Properties: v360x720 or v360x1080, Auto-set Paper). Only 360×720 and
 360×1080 dpi with 4 colours are supported, because those are the cases
-traced on real prints; the drops per pixel value are the same at every
+traced on real prints (see [Higher resolutions](../docs/higher-resolutions.md)
+for the other modes); the drops per pixel value are the same at every
 Intensity setting. For the three traced prints (a test design and a photo at
 720 dpi, the photo at 1080 dpi), the converted job gives the same number of
 drops per colour and line as MainTop's own job, and printed, it looks the

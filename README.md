@@ -103,6 +103,8 @@ ON LINE.
 - [Troubleshooting](docs/troubleshooting.md)
 - [How it works](docs/how-it-works.md): why a driver is needed and what it does
 - [Protocol notes](docs/protocol.md): what is known about the USB protocol
+- [Higher resolutions](docs/higher-resolutions.md): what is needed for 720 × 1440 and
+  the other modes (research)
 - [Printing from Inkscape and other programs](docs/print-from-programs.md) (experimental),
   with [ink settings per material](docs/print-from-programs.md#media)
 - [Native sender, RIP and calibration tool](native/README.md) (experimental)
