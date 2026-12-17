@@ -123,7 +123,9 @@ same Intensity, MainTop's number follows in brackets. The tab opens on
    *Most drops a pixel* (the lower number of its two rows). Change one ink
    only if a colour is still wrong.
 4. Fill in the numbers, press **Save** and print the test again to check the
-   last row.
+   last row and the small text at the bottom: they print with all settings
+   of the medium together, and with the soft edges of a real design, which
+   only *Most drops a pixel* lowers.
 
 The numbers may have a point or a comma (0.5 or 0,5).
 
