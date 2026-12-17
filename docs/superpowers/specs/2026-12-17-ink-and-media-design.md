@@ -63,8 +63,20 @@ in `/etc` belongs to the user too.
 
 ## Finding the numbers
 
-The ink test (`native/xhg/inktest.py`) is a sheet of 185 x 185 mm with a row for each
+The ink test (`native/xhg/inktest.py`) is a sheet of 185 x 226 mm with a row for each
 setting and the number to fill in under each patch, and a last row with the settings of the
-medium together, because the settings add up. Print it on the material at the
+medium together, because the settings add up. Every patch has text of 3 and 2 points in it
+(white) and under it (in its ink), and the bottom has black text from 1.5 to 8 points on white
+and on black, because small text shows too much ink first: letters run together and white
+letters fill in. The text is drawn with soft edges, as pdftoppm draws a PDF, so it prints as
+the text of a real design would.
+
+Print Test Page in the printer settings (KDE, GNOME, CUPS's web page) also prints the ink test:
+CUPS sends its test page as a banner (`#PDF-BANNER` with the template `default-testpage.pdf`,
+or `#CUPS-BANNER` with the header "Printer Test Page"), the PPD gives that type to `xhgrip`
+itself, and `xhgrip` makes the ink test with the medium and resolution of the job, the
+queue's defaults. cups-filters turns a banner into a PDF at cost 0 (`universal`), so the PDF
+filter of the PPD costs 10: then the banner's own way (cost 0) is the cheapest. Other banner
+pages (job sheets) print nothing. Print it on the material at the
 Intensity you want, choose `black` first, then `limit`, type the numbers on the Media tab of
 `xhgcal` and print it again to check the last row.

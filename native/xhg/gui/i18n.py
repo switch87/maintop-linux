@@ -116,12 +116,14 @@ NL = {
         "installeer eerst de printwachtrij: sudo cups/install.sh",
     "no permission to change the print queue": "geen toestemming om de printwachtrij te wijzigen",
     "Print ink test...": "Inkttest printen...",
-    "This prints the ink test at Intensity {}: about 19 x 19 cm. Is the material ready?":
-        "Dit print de inkttest op Intensity {}: ongeveer 19 x 19 cm. Ligt het materiaal klaar?",
+    "This prints the ink test at Intensity {}: about {} x {} cm. Is the material ready?":
+        "Dit print de inkttest op Intensity {}: ongeveer {} x {} cm. Ligt het materiaal klaar?",
     "Printing the ink test...": "Bezig met de inkttest...",
     "Ink test printed.": "Inkttest geprint.",
     "ink test": "inkttest",
     "This medium": "Dit medium",
+    "Small text, black on white and white on black, with the settings of this medium":
+        "Kleine tekst, zwart op wit en wit op zwart, met de instellingen van dit medium",
     "Update print dialog": "Printvenster bijwerken",
     "A print is still going on, and closing this window can stop it halfway. Close anyway?":
         "Er loopt nog een print, en dit venster sluiten kan die halverwege stoppen. Toch sluiten?",

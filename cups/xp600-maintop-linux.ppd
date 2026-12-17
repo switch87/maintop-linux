@@ -22,7 +22,9 @@
 *TTRasterizer: Type42
 *cupsVersion: 2.4
 *cupsManualCopies: True
-*cupsFilter2: "application/vnd.cups-pdf application/vnd.xhg-stream 0 xhgrip"
+*cupsFilter2: "application/vnd.cups-pdf application/vnd.xhg-stream 10 xhgrip"
+*cupsFilter2: "application/vnd.cups-pdf-banner application/vnd.xhg-stream 0 xhgrip"
+*cupsFilter2: "application/vnd.cups-banner application/vnd.xhg-stream 0 xhgrip"
 
 *OpenUI *PageSize/Media Size: PickOne
 *OrderDependency: 10 AnySetup *PageSize

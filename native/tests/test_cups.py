@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Tests for printing through CUPS: the print stream, the filter and the backend."""
+import glob
 import io
 import os
 import shutil
@@ -204,6 +205,91 @@ def test_filter_and_queue_agree_on_the_options():
     defaults = cupsfilter.ppd_defaults(ppd)
     assert {k: v for k, v in cupsfilter.DEFAULTS.items() if k != "XHGRichBlack"} == \
         {k: defaults[k] for k in cupsfilter.DEFAULTS if k != "XHGRichBlack"}
+
+
+TEST_PAGES = {                  # what Print Test Page in the printer settings sends (cups-filters, CUPS)
+    "pdf-banner": b"#PDF-BANNER\nTemplate default-testpage.pdf\nShow printer-name printer-info paper-size\n",
+    "cups-banner": b"#CUPS-BANNER\n#\n# Test page file for CUPS.\nShow printer-name\nHeader Printer Test Page\n"
+                   b"Footer Printer Test Page\n",
+}
+
+
+@pytest.mark.parametrize("given", ["file", "stdin"])
+@pytest.mark.parametrize("banner", sorted(TEST_PAGES))
+def test_the_test_page_is_the_ink_test(tmp_path, monkeypatch, banner, given):
+    from xhg import inktest, media
+    thick = media.Medium("Thick paper", 2, black=0.3, limit=4)
+    media.save([thick], tmp_path / "media.json")
+    made, make = [], inktest.make
+    monkeypatch.setattr(inktest, "make", lambda table, ydpi, title, medium: made.append(
+        (table.shape, ydpi, title, medium)) or make(table, ydpi, title, medium))
+    (tmp_path / "testprint").write_bytes(TEST_PAGES[banner])
+    args = ["xhgrip", "1", "g", "t", "1", "Resolution=720dpi XHGMedium=Thick paper"]
+    args += [str(tmp_path / "testprint")] if given == "file" else []
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(args, io.BytesIO(TEST_PAGES[banner] if given == "stdin" else b""), out, err,
+                         tables=save_tables(tmp_path / "colour"), environ={"XHG_MEDIA": str(tmp_path / "media.json")})
+    assert rc == 0, err.getvalue()
+    assert made == [((17, 17, 17, 4, 3), 720, "Thick paper, Intensity 2, 360 x 720 dpi", thick)]
+    assert "INFO: test page: the ink test, Thick paper, Intensity 2, 360 x 720 dpi" in err.getvalue()
+    out.seek(0)
+    job = next(jobfile.read_stream(out))
+    assert job.source == "ink test: Thick paper, Intensity 2, 360 x 720 dpi" and any(d for _, d in job.passes)
+
+
+def test_other_banner_pages_are_not_printed(tmp_path):
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "g", "t", "1", ""], io.BytesIO(b"#PDF-BANNER\nTemplate standard.pdf\n"),
+                         out, err, tables=save_tables(tmp_path / "colour"), environ=ENV)
+    assert rc == 0 and out.getvalue() == b"" and "INFO: banner pages are not printed" in err.getvalue()
+
+
+@pytest.mark.parametrize("banner", [b"#CUPS-BANNER\nShow job-id\nHeader Standard\nFooter Standard\n",
+                                    b"#PDF-BANNER\nTemplate default.pdf\n",
+                                    b"#PDF-BANNER\nTemplate classified.pdf\n"])
+def test_job_sheets_are_not_the_test_page(tmp_path, banner):
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "g", "t", "1", ""], io.BytesIO(banner), out, err,
+                         tables=save_tables(tmp_path / "colour"), environ=ENV)
+    assert rc == 0 and out.getvalue() == b"" and "INFO: banner pages are not printed" in err.getvalue()
+
+
+@tools
+def test_a_pdf_that_mentions_a_banner_is_printed_as_it_is(tmp_path, monkeypatch):
+    from xhg import inktest
+    monkeypatch.setattr(inktest, "make", lambda *a: pytest.fail("printed the ink test"))
+    pdf = make_pdf(tmp_path, SVG)
+    pdf.write_bytes(pdf.read_bytes() + b"\n#PDF-BANNER\nTemplate default-testpage.pdf\n")
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "g", "t", "1", "Resolution=720dpi", str(pdf)], io.BytesIO(), out, err,
+                         tables=save_tables(tmp_path / "colour"), environ=ENV)
+    out.seek(0)
+    assert rc == 0 and next(jobfile.read_stream(out)).source == "t page 1", err.getvalue()
+
+
+def test_the_installed_filter_can_make_the_test_page(tmp_path):
+    native = os.path.dirname(HERE)
+    with open(os.path.join(os.path.dirname(native), "cups", "install.sh")) as f:
+        script = f.read()
+    lib = tmp_path / "xhg"
+    (lib / "gui").mkdir(parents=True)
+    for f in glob.glob(os.path.join(native, "xhg", "*.py")):        # as install.sh copies them
+        shutil.copy(f, lib)
+    for name in ("__init__.py", "i18n.py"):                        # and the texts of the ink test
+        assert f"native/xhg/gui/{name}" in script
+        shutil.copy(os.path.join(native, "xhg", "gui", name), lib / "gui")
+    code = "import sys; sys.path.insert(0, sys.argv[1]); import xhg.cupsfilter, xhg.inktest"
+    assert subprocess.run([sys.executable, "-B", "-c", code, str(tmp_path)], cwd=tmp_path).returncode == 0
+
+
+def test_the_queue_takes_the_test_page_itself():
+    ppd = os.path.join(os.path.dirname(os.path.dirname(HERE)), "cups", "xp600-maintop-linux.ppd")
+    with open(ppd) as f:
+        text = f.read()
+    # cups-filters turns a banner into a PDF at cost 0 (universal); the PDF costs more here, so
+    # CUPS gives the banner itself to xhgrip, which knows the test page
+    for kind, cost in (("vnd.cups-pdf", 10), ("vnd.cups-pdf-banner", 0), ("vnd.cups-banner", 0)):
+        assert f'*cupsFilter2: "application/{kind} application/vnd.xhg-stream {cost} xhgrip"' in text
 
 
 def test_filter_needs_the_colour_table(tmp_path):

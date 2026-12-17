@@ -44,7 +44,7 @@ if ! ls "$TABLES"/*-i*.npz >/dev/null 2>&1; then
     exit 1
 fi
 
-install -d "$LIB/xhg" "$ETC/colour"
+install -d "$LIB/xhg/gui" "$ETC/colour"
 MEDIA="$ETC/media/media.json"                     # the ink settings per medium, kept by xhgcal
 install -d -m 755 -o "${SUDO_USER:-root}" "$ETC/media"
 if [ ! -e "$MEDIA" ]; then
@@ -59,6 +59,7 @@ PYTHONDONTWRITEBYTECODE=1 XHG_MEDIA="$MEDIA" python3 "$REPO/native/xhgprint" med
 for f in "$REPO"/native/xhg/*.py; do
     install -m 644 "$f" "$LIB/xhg/"
 done
+install -m 644 "$REPO/native/xhg/gui/__init__.py" "$REPO/native/xhg/gui/i18n.py" "$LIB/xhg/gui/"   # the ink test's texts
 install -m 755 "$REPO/cups/xhgrip" "$SERVERBIN/filter/xhgrip"
 install -m 700 "$REPO/cups/xhg" "$SERVERBIN/backend/xhg"     # as root, like CUPS's own usb backend
 install -m 644 "$REPO/cups/maintop-linux.types" "$MIME/maintop-linux.types"

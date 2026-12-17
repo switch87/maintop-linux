@@ -255,7 +255,7 @@ def cmd_inktest(a):
     title = f"{medium.name}, Intensity {medium.intensity:g}, 360 x {a.dpi} dpi"
     raster = inktest.make(_colour_table(a, medium.intensity), a.dpi, title, medium)
     job = convert(raster, source=f"ink test: {title}")
-    print(f"ink test: {title}, {inktest.WIDTH} x {inktest.HEIGHT} mm, {describe(job)}")
+    print(f"ink test: {title}, {inktest.WIDTH:.0f} x {inktest.HEIGHT:.0f} mm, {describe(job)}")
     if a.output:
         job.save(a.output)
         return

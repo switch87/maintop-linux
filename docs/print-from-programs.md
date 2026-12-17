@@ -42,6 +42,9 @@ and white space at the top is fed through without printing. Options:
 - **Resolution:** 360 × 720 or 360 × 1080 dpi (default).
 - **Medium:** the material you print on, with its own ink settings (see
   [Media](#media)). **Standard** prints as MainTop does at Intensity 2.
+- **Print Test Page** in the printer settings prints the
+  [ink test](#the-ink-test-from-the-printer-settings) for the default
+  medium.
 - **Ink amount**, **Colour under pure black**, **Black / Cyan / Magenta /
   Yellow ink**, **Most ink in one place** and **Deep black** say *As the
   medium says*. Change one to override the medium for this job only (see
@@ -91,7 +94,8 @@ same Intensity, MainTop's number follows in brackets. The tab opens on
    After making one, run `sudo cups/install.sh` again so that CUPS has it
    too.
 2. Put the material in the printer and choose **Print ink test...**. It asks
-   first, then prints a sheet of about 19 × 19 cm at that Intensity and 360 × 1080 dpi:
+   first, then prints a sheet of about 19 × 23 cm at that Intensity and
+   360 × 1080 dpi:
 
    ![The ink test (colours as simulated on screen)](images/ink-test.png)
 
@@ -101,8 +105,20 @@ same Intensity, MainTop's number follows in brackets. The tab opens on
    black, greys and colours with all settings of the medium together. (The
    picture is simulated: on the printer the colours depend on the ink and
    the material.)
+
+   Every patch has very small text in it, white where the ink must stay
+   out, and under it in the patch's own ink, of 3 and 2 points. The bottom
+   of the sheet has black text on white and white text on black, from 1.5
+   to 8 points, with all settings of the medium. In the rows *Colour under
+   pure black* and *Black ink (K)* the small text has hard edges, so it
+   shows what that setting does; elsewhere it has the soft edges of a real
+   design:
+
+   ![The small text of the ink test, enlarged (simulated)](images/ink-test-small-text.png)
 3. Let it dry and look for the patches that are dark enough, but without ink
-   that bleeds, shines or makes the material wavy. What you fill in adds up,
+   that bleeds, shines or makes the material wavy, and where the small text
+   stays sharp: letters that run together, or white letters that fill in,
+   mean too much ink. Use a magnifying glass for 2 points. What you fill in adds up,
    so do not fill in every row: first *Colour under pure black*, then
    *Most drops a pixel* (the lower number of its two rows). Change one ink
    only if a colour is still wrong.
@@ -119,6 +135,23 @@ about a third less ink on the same area, as in MainTop. To test a medium at
 ```bash
 native/xhgprint inktest --medium Thick-paper --dpi 720
 ```
+
+### The ink test from the printer settings
+
+This needs the filter and queue of this version: after updating this
+repository, run `sudo cups/install.sh` again (not during a print).
+The test page of this printer is the ink test. *Print Test Page* in the
+printer settings of your desktop (in KDE: System Settings, Printers, the
+printer) or on CUPS's own web page (<http://localhost:631/printers/XP600>,
+*Maintenance*) prints the ink test with the printer's default medium and
+resolution. Choose the default medium first, as
+administrator: in KDE with *Configure…*, *Media Settings*, **Medium**; on
+CUPS's web page with *Administration*, *Set Default Options*. A medium
+chosen in a program's print dialog or with `lpoptions` does not count. This prints what is saved: a
+medium you changed in `xhgcal` but did not save yet prints with its old
+settings, and a new medium must be in the print dialog
+(**Update print dialog**). It does not ask first, so have the material in
+the printer.
 
 ### What each setting does
 
@@ -150,6 +183,11 @@ there to override the medium for one job only.
   colour stays red, and it leaves light colours alone. Less magenta or
   yellow ink also works, but changes the hue, and every other colour with
   that ink.
+- **Small white text on black:** the edges of letters are soft, so they are
+  dark grey, not pure black. *Colour under pure black* does not lower them,
+  and on black with less colour under it they can get more ink than the
+  black around them, so the letters fill in. *Most drops a pixel* lowers
+  them too.
 - **Everything:** a higher Intensity (4 or 5) gives every colour less ink,
   black too, but pure black still gets about 9 drops a pixel at 4 (12 at 2),
   three times as much as red. (At Intensity 1, MainTop gives pure black less

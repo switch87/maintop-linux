@@ -8,7 +8,7 @@ import numpy as np
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout,
                                QInputDialog, QLabel, QPushButton, QVBoxLayout, QWidget)
 
-from .. import chart, ink, media, rip
+from .. import chart, ink, inktest, media, rip
 from .i18n import tr
 
 INTENSITIES = (1, 2, 3, 4, 5)
@@ -274,8 +274,9 @@ class MediaPage(QWidget):
     # -- ink test -----------------------------------------------------------
     def _print_test(self):
         medium = self.edited()
-        if not self.confirm(tr("This prints the ink test at Intensity {}: about 19 x 19 cm. Is the material "
-                               "ready?").format(f"{medium.intensity:g}")):
+        size = (int(mm / 10 + 0.5) for mm in (inktest.WIDTH, inktest.HEIGHT))
+        if not self.confirm(tr("This prints the ink test at Intensity {}: about {} x {} cm. Is the material "
+                               "ready?").format(f"{medium.intensity:g}", *size)):
             return
         self.test.setEnabled(False)
         self.status(tr("Printing the ink test..."))

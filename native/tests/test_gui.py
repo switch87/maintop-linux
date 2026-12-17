@@ -384,6 +384,13 @@ def test_media_page_does_nothing_after_no(tmp_path, monkeypatch):
     assert len(asked) == 2 and printed == queued == [] and media.load(file) == [PAPER, WOOL]
 
 
+def test_media_page_says_how_big_the_ink_test_is(tmp_path, monkeypatch):
+    page, *_, asked, _ = media_page(tmp_path, monkeypatch, print_test=lambda medium: None)
+    page.pick.setCurrentIndex(1)
+    page.test.click()
+    assert asked == ["This prints the ink test at Intensity 4: about 19 x 23 cm. Is the material ready?"]
+
+
 def test_media_page_says_why_the_ink_test_failed(tmp_path, monkeypatch):
     def broken(medium):
         raise RuntimeError("no printer")
@@ -495,7 +502,8 @@ def test_dutch_for_every_text_of_the_media_tab():
     folder = os.path.join(os.path.dirname(HERE), "xhg", "gui", "media.py")
     with open(folder) as f:
         source = re.sub(r'"\s*\n\s*"', "", f.read())          # strings over several lines
-    texts = re.findall(r'tr\(\s*"([^"]+)"', source) + [row[0] for row in inktest.ROWS] + ["ink test", "no limit"]
+    texts = re.findall(r'tr\(\s*"([^"]+)"', source) + [row[0] for row in inktest.ROWS] + ["ink test", "no limit", "This medium",
+                                                                                     inktest.SMALL_LABEL]
     from xhg.gui.media import COLOURS, SPINS
     texts += [label for _, label in SPINS] + [name for name, _ in COLOURS]
     assert len(texts) > 40 and [t for t in texts if t not in i18n.NL] == []

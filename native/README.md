@@ -169,7 +169,10 @@ native/xhgprint media
 
 `inktest` prints the [ink test](../docs/print-from-programs.md#finding-the-settings-with-the-ink-test)
 for a medium at its Intensity: a row for each setting in steps and a last
-row with all settings of the medium. It asks first; `-o FILE` writes a job
+row with all settings of the medium, with text of 3 and 2 points in and
+under every patch, and black text on white and white text on black, from 1.5 to 8 points, at
+the bottom. It
+asks first; `-o FILE` writes a job
 file instead. It needs Pillow 10.1 or newer:
 
 ```bash

@@ -12,6 +12,10 @@ One setting of the medium can be changed for the job: XHGIntensity (MainTop's In
 most ink .. 5 least ink), XHGBlack, XHGFlowK, XHGFlowC, XHGFlowM, XHGFlowY (0 .. 1),
 XHGLimit (drops a pixel, 0 = none) and XHGDeepBlack; "Medium" leaves it as it is.
 XHGRichBlack=False leaves out the C, M and Y that MainTop adds under full black.
+
+The test page (Print Test Page in the printer settings) comes as a CUPS banner, which the
+queue gives to this filter as it is: it prints the ink test (inktest.py) with the medium and
+resolution of the job, which are the queue's defaults. Other banner pages are not printed.
 """
 import itertools
 import os
@@ -25,6 +29,30 @@ SETTINGS = {"XHGIntensity": "intensity", "XHGBlack": "black", "XHGFlowK": "k", "
             "XHGFlowM": "m", "XHGFlowY": "y", "XHGLimit": "limit", "XHGDeepBlack": "deep_black"}
 DEFAULTS = {"Resolution": "1080dpi", "XHGMedium": "Standard", "XHGRichBlack": "True",
             **{option: "Medium" for option in SETTINGS}}
+BANNERS = (b"#PDF-BANNER", b"#CUPS-BANNER")
+
+
+def test_page(banner):
+    """Whether a CUPS banner is the test page: the template of cups-filters, or CUPS's header."""
+    template = re.search(rb"^Template\s+(\S+)", banner, re.M)
+    if template:
+        return template.group(1).startswith(b"default-testpage")
+    return re.search(rb"^Header\s.*test page", banner, re.M | re.I) is not None
+
+
+def print_test_page(banner, table, ydpi, medium, stdout, stderr):
+    """The ink test for the test page; nothing for other banner pages."""
+    from . import inktest
+    from .convert import stream
+    from .jobfile import write_stream
+    if not test_page(banner):
+        stderr.write("INFO: banner pages are not printed, only the test page (as the ink test)\n")
+        return 0
+    title = f"{medium.name}, Intensity {medium.intensity:g}, 360 x {ydpi} dpi"
+    stderr.write(f"INFO: test page: the ink test, {title}\n")
+    stderr.flush()
+    write_stream(stream(inktest.make(table, ydpi, title, medium), source=f"ink test: {title}"), stdout)
+    return 0
 
 
 def ppd_defaults(path):
@@ -117,6 +145,10 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         if len(argv) == 6:
             with open(pdf, "wb") as f:
                 shutil.copyfileobj(stdin, f)
+        with open(pdf, "rb") as f:
+            head = f.read(65536)
+        if head.startswith(BANNERS):
+            return print_test_page(head, table, ydpi, medium, stdout, stderr)
         pages = pdf_pages(pdf)
         if not pages:
             stderr.write("ERROR: the job is not a readable PDF\n")
