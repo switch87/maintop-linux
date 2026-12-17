@@ -348,13 +348,61 @@ def test_media_page_keeps_a_medium_that_another_program_added(tmp_path, monkeypa
     assert [m.name for m in media.load(file)] == ["Wool", "Vinyl"]
 
 
-def test_media_page_tries_the_queue_again_at_the_next_save(tmp_path, monkeypatch):
+def test_media_page_can_update_the_queue_again(tmp_path, monkeypatch):
     page, file, said, _, queued = media_page(tmp_path, monkeypatch)
-    page.pick.setCurrentIndex(1)
-    page.update_queue = lambda known: queued.append(known) or True            # the names were missing
-    page.spins["black"].setValue(0.5)
-    page.save.click()
+    media.save([PAPER], file)                                # changed outside this window
+    page.queue.click()
+    assert queued == [[PAPER]] and said[-1] == "The media are in the print dialog."
+    page.queue.click()
     assert len(queued) == 1 and said[-1] == "The media are in the print dialog."
+
+
+@pytest.mark.parametrize("locale", ["nl_BE", "C", "en_US"])
+def test_numbers_may_have_a_point_or_a_comma(tmp_path, monkeypatch, locale):
+    # the test sheet says 0.5; Qt made that 0 with a Dutch locale, so no ink at all
+    from PySide6.QtCore import QLocale
+    from PySide6.QtTest import QTest
+    page, *_ = media_page(tmp_path, monkeypatch)
+    page.pick.setCurrentIndex(1)
+    for name, text, want in (("m", "0.8", 0.8), ("m", "0,25", 0.25), ("c", ".5", 0.5), ("limit", "4,5", 4.5),
+                             ("limit", "4.5", 4.5), ("limit", "0", 0)):
+        spin = page.spins[name]
+        spin.setLocale(QLocale(locale))
+        spin.selectAll()
+        QTest.keyClicks(spin, text)
+        spin.interpretText()
+        assert spin.value() == want, (name, text)
+    assert page.edited().c == 0.5
+
+
+def test_media_page_does_nothing_after_no(tmp_path, monkeypatch):
+    printed = []
+    page, file, _, asked, queued = media_page(tmp_path, monkeypatch, answer=False, print_test=printed.append)
+    page.pick.setCurrentIndex(1)
+    page.delete.click()
+    page.test.click()
+    assert len(asked) == 2 and printed == queued == [] and media.load(file) == [PAPER, WOOL]
+
+
+def test_media_page_says_why_the_ink_test_failed(tmp_path, monkeypatch):
+    def broken(medium):
+        raise RuntimeError("no printer")
+    page, _, said, *_ = media_page(tmp_path, monkeypatch, print_test=broken)
+    page.test.click()
+    assert said[-1] == "no printer" and page.test.isEnabled()
+
+
+def test_window_asks_before_it_closes_during_a_print(tmp_path, monkeypatch):
+    monkeypatch.setenv("LANGUAGE", "en")
+    waiting, asked, answers = [], [], [True, False, True]
+    w = MainWindow(lambda: {}, run=lambda fn, done: waiting.append(done), fields=FIELDS,
+                   print_ink_test=lambda medium: None, media_file=tmp_path / "media.json",
+                   confirm=lambda text: asked.append(text) or answers.pop(0))
+    w.show()
+    w.media.test.click()
+    assert not w.close() and "A print is still going on" in asked[1]
+    waiting[0](None, None)
+    assert w.close() and len(asked) == 2
 
 
 def test_media_page_waits_for_the_queue_before_the_next_name(tmp_path, monkeypatch):

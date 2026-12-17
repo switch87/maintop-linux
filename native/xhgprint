@@ -44,7 +44,7 @@ from xhg.capture import jobs                         # noqa: E402
 from xhg.jobfile import Job                          # noqa: E402
 from xhg.sender import Sender                        # noqa: E402
 
-INK_HELP = {"black": "C, M and Y under full black: 1 as MainTop, 0 black ink only",
+INK_HELP = {"black": "C, M and Y under pure black (0, 0, 0): 1 as MainTop, 0 black ink only",
             "k": "black ink, 0 .. 1", "c": "cyan ink, 0 .. 1", "m": "magenta ink, 0 .. 1",
             "y": "yellow ink, 0 .. 1", "limit": "most drops a pixel, 0 no limit"}
 
@@ -253,7 +253,7 @@ def cmd_inktest(a):
     from xhg.convert import convert
     medium = _medium(a)
     title = f"{medium.name}, Intensity {medium.intensity:g}, 360 x {a.dpi} dpi"
-    raster = inktest.make(_colour_table(a, medium.intensity), a.dpi, title)
+    raster = inktest.make(_colour_table(a, medium.intensity), a.dpi, title, medium)
     job = convert(raster, source=f"ink test: {title}")
     print(f"ink test: {title}, {inktest.WIDTH} x {inktest.HEIGHT} mm, {describe(job)}")
     if a.output:

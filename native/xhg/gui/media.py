@@ -12,7 +12,7 @@ from .. import chart, ink, media, rip
 from .i18n import tr
 
 INTENSITIES = (1, 2, 3, 4, 5)
-SPINS = (("black", "Colour under black:"), ("k", "Black ink (K):"), ("c", "Cyan ink (C):"),
+SPINS = (("black", "Colour under pure black:"), ("k", "Black ink (K):"), ("c", "Cyan ink (C):"),
          ("m", "Magenta ink (M):"), ("y", "Yellow ink (Y):"), ("limit", "Most drops a pixel:"))
 COLOURS = (("Black", (0, 0, 0)), ("Almost black", (16, 16, 16)), ("Dark grey", (64, 64, 64)), ("Dark red", (85, 5, 5)),
            ("Red", (255, 0, 0)), ("Blue", (0, 0, 255)), ("Green", (0, 128, 0)))
@@ -33,14 +33,30 @@ def drops_per_pixel(medium, ydpi=1080):
     return [(name, float(a), float(b)) for (name, _), a, b in zip(COLOURS, before, after)]
 
 
+class NumberSpin(QDoubleSpinBox):
+    """Takes both 0.5 and 0,5. Qt skips the one that is not the locale's, so 0.5 became 0."""
+
+    def _own(self, text):
+        point = self.locale().decimalPoint()
+        return text.replace(",", point).replace(".", point)
+
+    def validate(self, text, pos):
+        return super().validate(self._own(text), pos)
+
+    def valueFromText(self, text):
+        return super().valueFromText(self._own(text))
+
+
 class MediaPage(QWidget):
     """status(text) shows a message; run(fn, done) runs fn beside the window; update_queue(media)
     puts the names in the print dialog (False if they were there); print_test(medium) prints
     the ink test."""
 
-    def __init__(self, status, run, confirm, update_queue=None, print_test=None, ask_name=None, file=None):
+    def __init__(self, status, run, confirm, update_queue=None, print_test=None, ask_name=None, file=None,
+                 run_print=None):
         super().__init__()
         self.status, self.run, self.confirm = status, run, confirm
+        self.run_print = run_print or run
         self.update_queue, self.print_test = update_queue, print_test
         self.ask_name = ask_name or self._ask_name
         self.file = file
@@ -48,8 +64,9 @@ class MediaPage(QWidget):
         self.waiting = False                    # for the print queue, maybe for a password
         self.help = QLabel(tr(
             "A medium is a set of ink settings with a name. Pick it under Medium in the print dialog. "
-            "1 is the ink MainTop gives, 0 is none. Print the ink test on the material, look up which "
-            "number looks best in each row, and fill in those numbers here."))
+            "1 is the ink MainTop gives, 0 is none. Print the ink test on the material. First choose Colour "
+            "under pure black, then Most drops a pixel (0 is no limit); change one ink only if a colour is "
+            "still wrong. Print the test again: its last row shows all settings of the medium together."))
         self.help.setWordWrap(True)
         self.pick = QComboBox()
         self.pick.currentIndexChanged.connect(self._picked)
@@ -70,7 +87,7 @@ class MediaPage(QWidget):
         form.addRow(tr("Ink amount (Intensity):"), self.intensity)
         self.spins = {}
         for name, label in SPINS:
-            spin = self.spins[name] = QDoubleSpinBox()
+            spin = self.spins[name] = NumberSpin()
             if name == "limit":
                 spin.setRange(0, ink.MOST)
                 spin.setSingleStep(0.5)
@@ -97,9 +114,12 @@ class MediaPage(QWidget):
         self.test = QPushButton(tr("Print ink test..."))
         self.test.setEnabled(print_test is not None)
         self.test.clicked.connect(self._print_test)
+        self.queue = QPushButton(tr("Update print dialog"))
+        self.queue.clicked.connect(self._update_queue)
         bottom = QHBoxLayout()
         bottom.addWidget(self.save)
         bottom.addWidget(self.test)
+        bottom.addWidget(self.queue)
         bottom.addStretch(1)
         layout = QVBoxLayout(self)
         layout.addWidget(self.help)
@@ -154,9 +174,12 @@ class MediaPage(QWidget):
         self.save.setEnabled(medium != self.shown and not self.waiting)
         self.new.setEnabled(not self.waiting)
         self.delete.setEnabled(self.shown != media.STANDARD and not self.waiting)
-        self.drops.setText("\n".join(
-            f"{tr(name)}: {after:.1f}" + (f"  ({tr('MainTop')} {before:.1f})" if f"{after:.1f}" != f"{before:.1f}" else "")
-            for name, before, after in drops_per_pixel(medium)) or tr("There is no colour table for this Intensity."))
+        self.queue.setEnabled(self.update_queue is not None and not self.waiting)
+        lines = []
+        for name, *drops in drops_per_pixel(medium):
+            before, after = (self.locale().toString(n, "f", 1) for n in drops)
+            lines.append(f"{tr(name)}: {after}" + (f"  ({tr('MainTop')} {before})" if after != before else ""))
+        self.drops.setText("\n".join(lines) or tr("There is no colour table for this Intensity."))
 
     # -- changing -----------------------------------------------------------
     def _change(self, old, medium):
@@ -178,7 +201,7 @@ class MediaPage(QWidget):
         if not self._change(self.shown, medium):
             return False
         self._list(medium)
-        self._to_queue(tr("{} saved.").format(medium.name))
+        self.status(tr("{} saved.").format(medium.name))
         return True
 
     def may_leave(self):
@@ -221,6 +244,15 @@ class MediaPage(QWidget):
             self._list(media.STANDARD)
             self._to_queue(tr("{} deleted.").format(name))
 
+    def _update_queue(self):
+        """For after a cancelled password, or a change in the file itself."""
+        try:
+            self.media = media.load(self.file)
+        except media.MediaError as e:
+            self.status(str(e))
+            return
+        self._to_queue(tr("The media are in the print dialog."))
+
     def _to_queue(self, said):
         """Put the names in the print dialog if they are not there, after saying `said`."""
         self.status(said)
@@ -242,13 +274,13 @@ class MediaPage(QWidget):
     # -- ink test -----------------------------------------------------------
     def _print_test(self):
         medium = self.edited()
-        if not self.confirm(tr("This prints the ink test at Intensity {}: about 19 x 17 cm. Is the material "
+        if not self.confirm(tr("This prints the ink test at Intensity {}: about 19 x 19 cm. Is the material "
                                "ready?").format(f"{medium.intensity:g}")):
             return
         self.test.setEnabled(False)
         self.status(tr("Printing the ink test..."))
-        self._test_relay = self.run(lambda: self.print_test(medium), self._tested)
+        self._test_relay = self.run_print(lambda: self.print_test(medium), self._tested)
 
     def _tested(self, result, error):
         self.test.setEnabled(True)
-        self.status(str(error) if error is not None else tr("Ink test printed."))
+        self.status(tr(str(error)) if error is not None else tr("Ink test printed."))

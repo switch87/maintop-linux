@@ -111,7 +111,7 @@ nothing is printed and no ink is used:
    ```
 
 The tables are measured from MainTop and its curve: keep them to yourself.
-`rip` and `go` take `--intensity N` (default 2) to pick one. On
+`rip` and `go` take `--intensity N` (default the medium's, 2 for Standard) to pick one. On
 2026-12-07 a small photo ripped at Intensity 1, 3, 4 and 5 matched
 MainTop's own raster of it within 5 % per 1 mm block at each setting.
 
@@ -156,8 +156,8 @@ change one setting for this job:
 native/xhgprint go design.svg --medium Paper --black 0.5
 ```
 
-`inktest` prints a sheet with each setting in steps, to find the settings of
-a material (`-o FILE` writes a job file instead; needs Pillow 10.1 or newer):
+`inktest` prints a sheet with each setting in steps, and a last row with the
+settings of the medium, to find the settings of a material (`-o FILE` writes a job file instead; needs Pillow 10.1 or newer):
 
 ```bash
 native/xhgprint inktest --medium Paper

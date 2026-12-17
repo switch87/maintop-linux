@@ -110,4 +110,4 @@ def test_ppd_lists_the_media(tmp_path):
         text = media.ppd(f.read(), [PAPER, Medium('Crème: "90 g/m"')])
     (tmp_path / "q.ppd").write_text(text, encoding="latin-1")
     assert '*XHGMedium Dik-papier/Dik papier: ""\n*XHGMedium Creme-90-g-m/Crème 90 g m: ""\n*CloseUI' in text
-    subprocess.run(["cupstestppd", "-q", "-W", "sizes", str(tmp_path / "q.ppd")], check=True)
+    subprocess.run(["cupstestppd", "-q", "-W", "sizes", "-W", "filters", str(tmp_path / "q.ppd")], check=True)

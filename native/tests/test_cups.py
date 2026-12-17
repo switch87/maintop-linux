@@ -131,7 +131,8 @@ MEDIA = '[{"name": "Dik papier", "black": 0.5}, {"name": "Niets", "intensity": 5
     ("XHGIntensity=2 XHGDeepBlack=False XHGRichBlack=False", 2),       # options of the old queue
     ("noXHGDeepBlack noXHGRichBlack", 2),
     ("XHGLimit=10 XHGRichBlack=False", 2),                    # no rich black with an ink setting either
-    (r"XHGMedium=Dik\ papier", 5),                            # lp -o "XHGMedium=Dik papier"
+    ("XHGMedium=Dik papier", 5),                              # as CUPS passes lp -o XHGMedium="Dik papier"
+    ("fit-to-page papier number-up=1 XHGMedium=Dik", 5),      # or lp -o "XHGMedium=Dik papier"
 ])
 def test_filter_prints_with_the_ink_of_the_medium(tmp_path, options, drops):
     rc, got, err = run_filter(tmp_path, options, MEDIA)
@@ -146,6 +147,34 @@ def test_filter_knows_deep_black(tmp_path, options, drops):
     svg = SVG.replace("#000", "#300000")
     rc, got, err = run_filter(tmp_path, options, '[{"name": "Wol", "deep_black": true}]', svg, ink_to=0)
     assert rc == 0 and abs(got - drops) < 0.25, err
+
+
+def test_the_longest_name_wins():
+    # "Vinyl" must not be printed when "Vinyl mat" was asked
+    from xhg.media import Medium
+    known = [Medium("Vinyl"), Medium("Vinyl mat", 4), Medium("Vinyl mat wit", 5)]
+    for options, want in (("XHGMedium=Vinyl", 0), ("XHGMedium=Vinyl mat", 1), ("mat XHGMedium=vinyl wit", 2),
+                          ("XHGMedium=Vinyl-mat", 1), ("XHGMedium=Vinyl collate", 0)):
+        assert cupsfilter.job_medium(cupsfilter.job_options(options), known) == known[want]
+
+
+def test_the_labels_in_the_print_dialog_say_what_the_choices_do():
+    import re
+    ppd = os.path.join(os.path.dirname(os.path.dirname(HERE)), "cups", "xp600-maintop-linux.ppd")
+    with open(ppd, encoding="latin-1") as f:
+        text = f.read()
+    titles = {"XHGFlowK": "Black ink", "XHGFlowC": "Cyan", "XHGFlowM": "Magenta", "XHGFlowY": "Yellow",
+              "XHGBlack": "Colour under pure black", "XHGLimit": "Most ink", "XHGDeepBlack": "Deep black",
+              "XHGIntensity": "Ink amount"}
+    assert set(titles) == set(cupsfilter.SETTINGS)
+    for option, title in titles.items():
+        assert f"*OpenUI *{option}/{title}" in text
+        choices = re.findall(rf"^\*{option} (\S+?)/(.*?): \"\"$", text, re.M)
+        assert choices[0] == ("Medium", "As the medium says") and len(choices) > 2
+        for value, label in choices[1:]:
+            cupsfilter.job_medium(cupsfilter.job_options(f"{option}={value}"), [])           # no error
+            assert label.startswith({"True": "On", "False": "Off"}.get(value, value)) or (
+                option, value, label) == ("XHGLimit", "0", "No limit")
 
 
 def test_every_option_changes_its_own_setting():

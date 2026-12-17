@@ -75,8 +75,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.tabs)
         self.setCentralWidget(body)
         self._relay = self._print_relay = self._bidir_relay = None
+        self._prints = 0                        # that are going on
         self.media = MediaPage(self.status.setText, run, self.confirm, update_queue, print_ink_test,
-                               file=media_file)
+                               file=media_file, run_print=self._run_print)
         self.show_blocks({})
 
     def refresh(self):
@@ -108,8 +109,19 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.media, tr("Media"))          # the same page every time: it may have edits
         self.tabs.setCurrentIndex(max(current, 0))
 
+    def _run_print(self, fn, done):
+        self._prints += 1
+
+        def finished(result, error):
+            self._prints -= 1
+            done(result, error)
+        return self.run(fn, finished)
+
     def closeEvent(self, event):
-        if self.media.may_leave():
+        if self._prints and not self.confirm(tr("A print is still going on, and closing this window can stop "
+                                                "it halfway. Close anyway?")):
+            event.ignore()
+        elif self.media.may_leave():
             event.accept()
         else:
             event.ignore()
@@ -199,7 +211,7 @@ class MainWindow(QMainWindow):
             return
         self.origin_print.setEnabled(False)
         self.status.setText(tr("Printing the origin test..."))
-        self._print_relay = self.run(self.print_origin_test, self._printed)
+        self._print_relay = self._run_print(self.print_origin_test, self._printed)
 
     def _printed(self, result, error):
         self.origin_print.setEnabled(True)
@@ -285,7 +297,7 @@ class MainWindow(QMainWindow):
             return
         self.bidir_print.setEnabled(False)
         self.status.setText(tr("Printing the BI-DIR pattern..."))
-        self._bidir_print_relay = self.run(self.print_bidir, self._bidir_printed)
+        self._bidir_print_relay = self._run_print(self.print_bidir, self._bidir_printed)
 
     def _bidir_printed(self, result, error):
         self.bidir_print.setEnabled(True)

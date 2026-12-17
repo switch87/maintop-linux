@@ -76,6 +76,30 @@ def test_media_lists_the_media_and_writes_the_ppd(xhgprint, tmp_path):
     assert "*XHGMedium Dik-papier/Dik papier:" in (tmp_path / "q.ppd").read_text(encoding="latin-1")
 
 
+def test_inktest_asks_before_it_prints(xhgprint, tmp_path, monkeypatch):
+    from importlib.machinery import SourceFileLoader
+    from importlib.util import module_from_spec, spec_from_loader
+    loader = SourceFileLoader("xhgprint_tool", os.path.join(os.path.dirname(HERE), "xhgprint"))
+    tool = module_from_spec(spec_from_loader("xhgprint_tool", loader))
+    loader.exec_module(tool)
+    done = []
+    monkeypatch.setattr(tool, "_send", lambda job: done.append("send"))
+    monkeypatch.setattr(tool, "open_printer", None)          # whatever happens, no printer
+    monkeypatch.setattr("builtins.input", lambda text: done.append("ask") or "y")
+    monkeypatch.setattr(sys, "argv", ["xhgprint", "inktest"])
+    tool.main()
+    assert done == ["ask", "send"]
+    done.clear()
+    monkeypatch.setattr(sys, "argv", ["xhgprint", "inktest", "-o", str(tmp_path / "t.xhg")])
+    tool.main()
+    assert done == []
+    monkeypatch.setattr("builtins.input", lambda text: "n")
+    monkeypatch.setattr(sys, "argv", ["xhgprint", "inktest"])
+    with pytest.raises(SystemExit, match="cancelled"):
+        tool.main()
+    assert done == []
+
+
 def test_inktest_writes_a_job_at_the_intensity_of_the_medium(xhgprint, tmp_path):
     done = xhgprint("inktest", "--medium", "wol", "-o", "test.xhg")
     assert done.returncode == 0 and "ink test: Wol, Intensity 4, 360 x 1080 dpi" in done.stdout

@@ -55,15 +55,16 @@ in `/etc` belongs to the user too.
   password.
 - The print dialog takes the list of names from the queue's PPD. A new, renamed or deleted
   medium therefore changes the queue; `xhgcal` does that through `pkexec lpadmin`
-  (`native/xhg/cupsqueue.py`), and keeps the queue's own defaults. If the password was
-  cancelled, the next Save tries again.
+  (`native/xhg/cupsqueue.py`), and keeps the queue's own defaults. After a cancelled
+  password, *Update print dialog* tries again.
 - Every setting is also in the print dialog, as "As the medium says" or a value for this job.
 - A medium that is not in the file stops the job with a message; printing with other ink
   than asked would waste the material.
 
 ## Finding the numbers
 
-The ink test (`native/xhg/inktest.py`) is a sheet of 185 x 169 mm with a row for each
-setting and the number to fill in under each patch. Print it on the material at the
-Intensity you want, pick the best patch in each row, type the numbers on the Media tab of
-`xhgcal`.
+The ink test (`native/xhg/inktest.py`) is a sheet of 185 x 185 mm with a row for each
+setting and the number to fill in under each patch, and a last row with the settings of the
+medium together, because the settings add up. Print it on the material at the
+Intensity you want, choose `black` first, then `limit`, type the numbers on the Media tab of
+`xhgcal` and print it again to check the last row.

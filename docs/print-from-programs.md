@@ -42,7 +42,7 @@ and white space at the top is fed through without printing. Options:
 - The other options say **As the medium says**. Change one to override the
   medium for this job only:
   - **Ink amount (MainTop Intensity):** 1 (most ink) to 5 (least ink).
-  - **Colour under black:** the C, M and Y under full black; 1 as MainTop,
+  - **Colour under pure black:** the C, M and Y under full black; 1 as MainTop,
     0 black ink only.
   - **Black, Cyan, Magenta, Yellow ink:** 1 is all of that ink, 0 is none.
   - **Most ink in one place:** the most drops a pixel; 0 is no limit.
@@ -51,8 +51,10 @@ and white space at the top is fed through without printing. Options:
 From the command line:
 
 ```bash
-lp -d XP600 -o Resolution=1080dpi -o XHGMedium=Paper design.pdf
+lp -d XP600 -o Resolution=1080dpi -o XHGMedium=Thick-paper design.pdf
 ```
+
+(In a medium's name, write a dash for a space or an accent.)
 
 The printer can only be used by one program at a time. If MainTop, the
 Print Manager or the calibration tool has it open, the job waits and CUPS
@@ -73,15 +75,19 @@ print. You make and change media on the **Media** tab of
 1. Choose **New...** and give the medium a name. Set the Intensity: 2 as
    MainTop, 4 or 5 for paper that cannot take much ink. Press **Save**.
 2. Put the material in the printer and choose **Print ink test...**: a sheet
-   of about 19 × 17 cm at that Intensity, with a row of patches for each
+   of about 19 × 19 cm at that Intensity, with a row of patches for each
    setting and a number under each patch.
-3. Let it dry. Look up in each row which patch is the best one: dark enough,
-   but without ink that bleeds, shines or makes the paper wavy.
-4. Fill in those numbers and press **Save**.
+3. Let it dry and look for the patches that are dark enough, but without ink
+   that bleeds, shines or makes the paper wavy. Each row changes one setting
+   only, and what you fill in adds up, so do not fill in every row:
+   first *Colour under pure black*, then *Most drops a pixel* (the lower
+   number of its two rows). Change one ink only if a colour is still wrong.
+4. Press **Save** and print the test again. Its last row shows black, greys
+   and colours with all settings of the medium together.
 
 What to change when a colour gets too much ink:
 
-- **Black:** lower *Colour under black*. MainTop puts C, M and Y under full
+- **Black:** lower *Colour under pure black*. MainTop puts C, M and Y under full
   black at every Intensity, so black gets about 9 drops a pixel where red
   gets 3 (at Intensity 4). This works on pure black (0, 0, 0) only. Almost
   black, as in photos, and the black of a CMYK PDF, which arrives as dark
@@ -93,8 +99,8 @@ What to change when a colour gets too much ink:
   also works, but changes the hue, and every other colour with that ink.
 
 A changed value works for the next job. A new or deleted name changes the
-print queue, so `xhgcal` asks for the administrator's password; a program
-that is open may only show the new name after you start it again. The media
+print queue, so `xhgcal` asks for the administrator's password (if you
+cancelled that, use **Update print dialog** later); a program that is open may only show the new name after you start it again. The media
 are in `/etc/maintop-linux/media/media.json`.
 
 ## Where the page lands on the media

@@ -41,11 +41,11 @@ def ppd_defaults(path):
 
 
 def job_options(text, ppd=None):
-    out = dict(DEFAULTS)
+    """The options of a job as a dict; "words" has the loose words, such as fit-to-page."""
+    out, words = dict(DEFAULTS), set()
     if ppd:
         out.update({k: v for k, v in ppd_defaults(ppd).items() if k in DEFAULTS})
-    for word in re.findall(r"(?:\\.|[^\s\\])+", text):         # CUPS writes a space in a value as "\\ "
-        word = re.sub(r"\\(.)", r"\1", word)
+    for word in text.split():
         if "=" in word:
             key, value = word.split("=", 1)
             out[key] = value
@@ -53,6 +53,9 @@ def job_options(text, ppd=None):
             out[word[2:]] = "False"
         elif word in DEFAULTS:
             out[word] = "True"
+        else:
+            words.add(word.lower())
+    out["words"] = words
     return out
 
 
@@ -72,7 +75,12 @@ def job_medium(opts, known):
             changes[setting] = _true(value) if setting == "deep_black" else float(value)
         except ValueError:
             raise media.MediaError(f"{option} must be a number, not {value}") from None
-    return media.change(media.find(opts["XHGMedium"], known), **changes)
+    # CUPS does not quote: XHGMedium="Dik papier" arrives as XHGMedium=Dik with a loose word
+    # papier, not always next to it. Take the longest name of which all words are there.
+    name = opts["XHGMedium"]
+    whole = [m.name for m in known if m.name.lower().split()[0] == name.lower()
+             and set(m.name.lower().split()[1:]) <= opts["words"]]
+    return media.change(media.find(max(whole, key=len, default=name), known), **changes)
 
 
 def pdf_pages(path):

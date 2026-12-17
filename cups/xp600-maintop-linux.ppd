@@ -103,7 +103,7 @@
 *XHGIntensity 5/5 (least ink): ""
 *CloseUI: *XHGIntensity
 
-*OpenUI *XHGBlack/Colour under black: PickOne
+*OpenUI *XHGBlack/Colour under pure black: PickOne
 *OrderDependency: 30 AnySetup *XHGBlack
 *DefaultXHGBlack: Medium
 *XHGBlack Medium/As the medium says: ""

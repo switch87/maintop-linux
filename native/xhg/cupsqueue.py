@@ -4,6 +4,7 @@
 
 The print dialog takes the list of media from the PPD; their settings stay in media.json,
 which the filter reads for every job. So the queue changes only when a name does."""
+import ctypes
 import os
 import re
 import shutil
@@ -14,52 +15,58 @@ from . import media
 
 QUEUE = "XP600"
 PPD = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "cups", "xp600-maintop-linux.ppd")
-PAGE = ("PageSize", "PageRegion", "ImageableArea", "PaperDimension")       # have one default together
 
 
-def options():
-    """{option: (choices, default)} of the queue, as lpoptions lists them; {} without a queue."""
-    if shutil.which("lpoptions") is None:
-        return {}
-    # without a home folder: lpoptions would mix in the user's own defaults
-    text = subprocess.run(["lpoptions", "-p", QUEUE, "-l"], capture_output=True, text=True,
-                          env={**os.environ, "HOME": "/nonexistent"}).stdout
-    found = {}
-    for option, choices in re.findall(r"^(\w+)/.*?: (.*)$", text, re.M):
-        choices = choices.split()
-        default = next((c[1:] for c in choices if c.startswith("*")), None)
-        found[option] = [c.lstrip("*") for c in choices], default
-    return found
+def current():
+    """The text of the queue's PPD as CUPS has it, or "" without a queue. Through libcups:
+    lpoptions mixes in the user's own defaults and does not tell a custom page size."""
+    try:
+        cups = ctypes.CDLL("libcups.so.2")
+    except OSError:
+        return ""
+    cups.cupsGetPPD.restype = ctypes.c_char_p
+    file = cups.cupsGetPPD(QUEUE.encode())                   # a temporary copy
+    if not file:
+        return ""
+    try:
+        with open(file, encoding="latin-1") as f:
+            return f.read()
+    finally:
+        os.unlink(file)
 
 
-def ppd(known, now=None):
+def names(text):
+    """The media in a PPD, as words for CUPS."""
+    return set(re.findall(r"^\*XHGMedium (\S+)/", text, re.M))
+
+
+def ppd(known, now=""):
     """The PPD with these media. CUPS forgets the queue's defaults when it gets a PPD, so the
-    defaults in `now` (see options()) go into it, if they still exist. A queue from before
+    defaults in `now`, the queue's PPD, go into it if they still exist. A queue from before
     the media had other choices: its ink options start again from the medium."""
     with open(PPD, encoding="latin-1") as f:
         text = media.ppd(f.read(), known)
-    now = now or {}
-    for option, (_, default) in now.items():
-        if option.startswith("XHG") and "XHGMedium" not in now:
+    for option, default in re.findall(r"^\*Default(\w+):[ \t]*(\S+)", now, re.M):
+        if option.startswith("XHG") and not names(now):
             continue
-        if default and re.search(rf"^\*{option} {re.escape(default)}/", text, re.M):
-            for name in PAGE if option == "PageSize" else (option,):
-                text = re.sub(rf"^(\*Default{name}: ).*$", lambda m: m.group(1) + default, text, flags=re.M)
+        if (re.search(rf"^\*{option} {re.escape(default)}[/:]", text, re.M)
+                or option == "PageSize" and default.startswith("Custom.")):
+            text = re.sub(rf"^(\*Default{option}: ).*$", lambda m: m.group(1) + default, text, flags=re.M)
     return text
 
 
 def save_ppd(known, file):
     with open(file, "w", encoding="latin-1", errors="replace") as f:
-        f.write(ppd(known, options()))
+        f.write(ppd(known, current()))
 
 
 def update(known):
     """Put the names of the media in the print dialog; False if they were there. Only the
     administrator may change a queue, so pkexec asks for the password when the names differ."""
-    now = options()
-    if "XHGMedium" not in now:
+    now = names(current())
+    if not now:
         raise RuntimeError("install the print queue first: sudo cups/install.sh")
-    if set(now["XHGMedium"][0]) == {m.slug for m in [media.STANDARD, *known]}:
+    if now == {m.slug for m in [media.STANDARD, *known]}:
         return False
     with tempfile.TemporaryDirectory(prefix="xhg-") as folder:
         file = os.path.join(folder, "xp600.ppd")

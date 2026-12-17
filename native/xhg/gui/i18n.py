@@ -71,17 +71,20 @@ NL = {
     "Media": "Media",
     "Medium:": "Medium:",
     "A medium is a set of ink settings with a name. Pick it under Medium in the print dialog. "
-    "1 is the ink MainTop gives, 0 is none. Print the ink test on the material, look up which "
-    "number looks best in each row, and fill in those numbers here.":
+    "1 is the ink MainTop gives, 0 is none. Print the ink test on the material. First choose Colour "
+    "under pure black, then Most drops a pixel (0 is no limit); change one ink only if a colour is "
+    "still wrong. Print the test again: its last row shows all settings of the medium together.":
         "Een medium is een set inktinstellingen met een naam. Kies het bij Medium in het printvenster. "
-        "1 is de inkt die MainTop geeft, 0 is geen inkt. Print de inkttest op het materiaal, kijk per rij "
-        "welk getal er het best uitziet en vul die getallen hier in.",
+        "1 is de inkt die MainTop geeft, 0 is geen inkt. Print de inkttest op het materiaal. Kies eerst "
+        "Kleur onder zuiver zwart en dan Meeste druppels per pixel (0 is geen limiet); verander een aparte "
+        "inkt enkel als een kleur dan nog niet klopt. Print de test opnieuw: de laatste rij toont alle "
+        "instellingen van het medium samen.",
     "New...": "Nieuw...",
     "Delete...": "Verwijderen...",
     "Ink amount (Intensity):": "Hoeveelheid inkt (Intensity):",
     " (most ink)": " (meeste inkt)",
     " (least ink)": " (minste inkt)",
-    "Colour under black:": "Kleur onder zwart:",
+    "Colour under pure black:": "Kleur onder zuiver zwart:",
     "Black ink (K):": "Zwarte inkt (K):",
     "Cyan ink (C):": "Cyaan inkt (C):",
     "Magenta ink (M):": "Magenta inkt (M):",
@@ -113,12 +116,16 @@ NL = {
         "installeer eerst de printwachtrij: sudo cups/install.sh",
     "no permission to change the print queue": "geen toestemming om de printwachtrij te wijzigen",
     "Print ink test...": "Inkttest printen...",
-    "This prints the ink test at Intensity {}: about 19 x 17 cm. Is the material ready?":
-        "Dit print de inkttest op Intensity {}: ongeveer 19 x 17 cm. Ligt het materiaal klaar?",
+    "This prints the ink test at Intensity {}: about 19 x 19 cm. Is the material ready?":
+        "Dit print de inkttest op Intensity {}: ongeveer 19 x 19 cm. Ligt het materiaal klaar?",
     "Printing the ink test...": "Bezig met de inkttest...",
     "Ink test printed.": "Inkttest geprint.",
     "ink test": "inkttest",
-    "Colour under black": "Kleur onder zwart",
+    "This medium": "Dit medium",
+    "Update print dialog": "Printvenster bijwerken",
+    "A print is still going on, and closing this window can stop it halfway. Close anyway?":
+        "Er loopt nog een print, en dit venster sluiten kan die halverwege stoppen. Toch sluiten?",
+    "Colour under pure black": "Kleur onder zuiver zwart",
     "Black ink (K), without colour under it": "Zwarte inkt (K), zonder kleur eronder",
     "Cyan ink (C)": "Cyaan inkt (C)",
     "Magenta ink (M)": "Magenta inkt (M)",
