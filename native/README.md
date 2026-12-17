@@ -147,6 +147,24 @@ that for pure black (0, 0, 0): at 32 it puts a third of the black, at 64
 almost none, so a "black" that is not quite 0 prints as C, M and Y. Use it
 for deep black on textile; it uses more ink.
 
+**Less ink.** `--medium NAME` prints with the ink settings of a medium
+(see [Media](../docs/print-from-programs.md#media)); `xhgprint media` lists
+them. `--intensity`, `--black`, `--k`, `--c`, `--m`, `--y` and `--limit`
+change one setting for this job:
+
+```bash
+native/xhgprint go design.svg --medium Paper --black 0.5
+```
+
+`inktest` prints a sheet with each setting in steps, to find the settings of
+a material (`-o FILE` writes a job file instead):
+
+```bash
+native/xhgprint inktest --medium Paper
+```
+
+How it works and why: [design](../docs/superpowers/specs/2026-12-17-ink-and-media-design.md).
+
 The RIP spreads the dots with a
 blue-noise pattern of its own instead of MainTop's FM screen, so single dots
 sit elsewhere, but the amount of ink per colour follows MainTop: for a photo
@@ -178,6 +196,8 @@ needs PySide6.
 - **Save board log...** saves the board's log (the vendor tool's GET INFO,
   what the manufacturer asks for when something goes wrong) as
   `log-<date>-<time>.txt` in the same folder.
+- The **Media** tab keeps the ink settings of each material and prints the
+  ink test to find them: see [Media](../docs/print-from-programs.md#media).
 - Nozzle check, cleaning, the ink station and the machine settings are on
   the printer's own panel; those tabs say where.
 

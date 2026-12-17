@@ -1,0 +1,62 @@
+# Ink settings and media: design
+
+Date: 2026-12-17. Status: built; the numbers for each material still have to come from
+printed ink tests.
+
+## Why
+
+On paper, black and dark red got too much ink, also at Intensity 4. The colour tables show
+why (drops a pixel at 360 x 1080 dpi, from `ink.per_pixel`):
+
+| Colour | Int. 1 | Int. 2 | Int. 3 | Int. 4 | Int. 5 |
+|---|---|---|---|---|---|
+| black (0, 0, 0) | 8.4 | 11.6 | 9.8 | 9.0 | 8.7 |
+| red (255, 0, 0) | 5.4 | 4.0 | 3.4 | 3.0 | 2.7 |
+| dark red (85, 5, 5) | 8.6 | 6.4 | 5.1 | 4.4 | 4.1 |
+
+Under full black MainTop raises C, M and Y to at least value 2, whatever the Intensity. So
+Intensity lowers red but hardly lowers black.
+
+## The settings
+
+All are applied to the shares of the colour table, before the dots are placed
+(`native/xhg/ink.py`). At their defaults the data for the printer is byte for byte what it
+was without them.
+
+| Setting | Values | Does |
+|---|---|---|
+| `black` | 0 .. 1 | C, M and Y under full black; 0 leaves black ink only |
+| `k`, `c`, `m`, `y` | 0 .. 1 | the flow of one ink, in every colour |
+| `limit` | 0 (off) .. 12 | the most drops a pixel; only colours above it change |
+
+- Red is not an ink but M + Y. Less `m` makes red more orange, less `y` makes it pinker,
+  and both change every other colour too. `limit` lowers C, M and Y together, so the hue
+  stays; black ink goes down last. It is the setting for "red gets too much".
+- Drops come off the pixels with the most ink first (value 3, then 2, then 1), so the ink
+  stays spread.
+- The rich black is now part of the raster when a setting is used
+  (`Raster.rich_black_done`), because the converter could only add all of it or none.
+
+## Media
+
+A medium is a name with an Intensity, the settings above and deep black
+(`native/xhg/media.py`). `Standard` is fixed: as MainTop at Intensity 2. The others are in
+one JSON file: `/etc/maintop-linux/media.json` once the CUPS queue is installed (the filter
+runs as another user, the file belongs to the user who installed), before that
+`~/.local/share/maintop-linux/media.json`.
+
+- The filter reads the file for every job, so a changed value works at once, without a
+  password.
+- The print dialog takes the list of names from the queue's PPD. A new, renamed or deleted
+  medium therefore changes the queue; `xhgcal` does that through `pkexec lpadmin`
+  (`native/xhg/cupsqueue.py`), and keeps the queue's own defaults.
+- Every setting is also in the print dialog, as "As the medium says" or a value for this job.
+- A medium that is not in the file stops the job with a message; printing with other ink
+  than asked would waste the material.
+
+## Finding the numbers
+
+The ink test (`native/xhg/inktest.py`) is a sheet of 185 x 169 mm with a row for each
+setting and the number to fill in under each patch. Print it on the material at the
+Intensity you want, pick the best patch in each row, type the numbers on the Media tab of
+`xhgcal`.

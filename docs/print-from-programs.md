@@ -23,7 +23,8 @@ sudo cups/install.sh
 
 This copies the RIP to `/usr/local/lib/maintop-linux`, the filter and the
 backend into CUPS, your colour tables to `/etc/maintop-linux/colour/`, adds
-the MIME type `application/vnd.xhg-stream`, restarts CUPS and creates the
+the MIME type `application/vnd.xhg-stream`, takes over your
+[media](#media) (`/etc/maintop-linux/media.json`), restarts CUPS and creates the
 queue **XP600** (device `xhg://XP600`). CUPS warns that printer drivers are
 deprecated; they still work in CUPS 2.4.
 
@@ -36,15 +37,21 @@ size up to 1800 mm wide); the picture is printed from the top left corner
 and white space at the top is fed through without printing. Options:
 
 - **Resolution:** 360 × 720 or 360 × 1080 dpi (default).
-- **Ink amount (MainTop Intensity):** 1 (most ink) to 5 (least ink), 2 as
-  in MainTop. Choose 4 or 5 for paper that cannot take much ink.
-- **Deep black:** full black ink for very dark colours (textile; more ink).
-- **C, M and Y under full black:** as MainTop does (on by default).
+- **Medium:** the material you print on, with its own ink settings (see
+  [Media](#media)). **Standard** prints as MainTop does at Intensity 2.
+- The other options say **As the medium says**. Change one to override the
+  medium for this job only:
+  - **Ink amount (MainTop Intensity):** 1 (most ink) to 5 (least ink).
+  - **Colour under black:** the C, M and Y under full black; 1 as MainTop,
+    0 black ink only.
+  - **Black, Cyan, Magenta, Yellow ink:** 1 is all of that ink, 0 is none.
+  - **Most ink in one place:** the most drops a pixel; 0 is no limit.
+  - **Deep black:** full black ink for very dark colours (textile; more ink).
 
 From the command line:
 
 ```bash
-lp -d XP600 -o Resolution=1080dpi design.pdf
+lp -d XP600 -o Resolution=1080dpi -o XHGMedium=Paper design.pdf
 ```
 
 The printer can only be used by one program at a time. If MainTop, the
@@ -55,6 +62,37 @@ tries again later. If a job stops halfway, switch the printer off and on
 The printer starts after about half a minute: the first 24 passes are made
 before anything is sent, and the rest is made ahead while it prints, so a
 busy computer does not keep the printer waiting.
+
+## Media
+
+Paper, vinyl and cloth do not take the same amount of ink. A medium is a set
+of ink settings with a name, so you only have to pick the name when you
+print. You make and change media on the **Media** tab of
+[`xhgcal`](../native/README.md#calibration-tool-xhgcal):
+
+1. Choose **New...** and give the medium a name. Set the Intensity: 2 as
+   MainTop, 4 or 5 for paper that cannot take much ink. Press **Save**.
+2. Put the material in the printer and choose **Print ink test...**: a sheet
+   of about 19 × 17 cm at that Intensity, with a row of patches for each
+   setting and a number under each patch.
+3. Let it dry. Look up in each row which patch is the best one: dark enough,
+   but without ink that bleeds, shines or makes the paper wavy.
+4. Fill in those numbers and press **Save**.
+
+What to change when a colour gets too much ink:
+
+- **Black:** lower *Colour under black*. MainTop puts C, M and Y under full
+  black at every Intensity, so black gets about 9 drops a pixel where red
+  gets 3.
+- **Red and other mixed colours:** lower *Most drops a pixel*. Red is magenta
+  and yellow ink together. The limit lowers them together, so the colour
+  stays red, and it leaves light colours alone. Less magenta or yellow ink
+  also works, but changes the hue, and every other colour with that ink.
+
+A changed value works for the next job. A new or deleted name changes the
+print queue, so `xhgcal` asks for the administrator's password; a program
+that is open may only show the new name after you start it again. The media
+are in `/etc/maintop-linux/media.json`.
 
 ## Where the page lands on the media
 
@@ -96,5 +134,5 @@ sudo cups/install.sh --uninstall
 ```
 
 This removes the queue, the filter, the backend, the MIME type and
-`/usr/local/lib/maintop-linux`, and keeps the colour tables in
-`/etc/maintop-linux`.
+`/usr/local/lib/maintop-linux`, and keeps the colour tables and the media
+in `/etc/maintop-linux`.
