@@ -6,7 +6,9 @@ traced byte for byte against MainTop's output. MainTop's curve for this printer
 down. This page collects what is known about the other modes (researched on
 2026-12-17) and what is still needed to print them natively, above all 720 × 1440.
 
-Status: research. Nothing on this page is implemented yet.
+Status: research. Of the code below, the feed steps from the board's coefficient, the
+horizontal resolution as a parameter of the RIP, colour table names with both
+resolutions and the explicit list of Resolution choices in the CUPS filter are done.
 
 ## The modes
 
@@ -56,11 +58,12 @@ recorded job, including the one at 360 × 540, byte for byte.
 - **Motor steps.** The board answers the job query (`0x35`) with a COEFFICIENT for the
   pass count (u16 at payload offset 8): the paper advance in 0.1 mm per 409,600
   motor pulses (VERTI-AXIS PULSES). The driver computes the steps per line once per
-  job, as 409,600 × 10,000 / (coefficient × ydpi × 39.37008), and the steps of a feed
-  as feed × steps per line, cut to a whole number, plus 1 if the fraction is 0.6 or
-  more. This gives the recorded 1916 (720 dpi, coefficient 8070), 1277 (1080, 8070)
-  and 3652 (540, 5645), and predicts 922 at 1440 (8070). The native driver has 1916
-  and 1277 built in; for new modes it should use the board's answer.
+  job, as 409,600 × 10,000 / (coefficient × ydpi × 39.37008), and the steps of a regular
+  feed as feed × steps per line, cut to a whole number, plus 1 if the fraction is 0.6
+  or more. A longer feed of several regular feeds gets that many times those steps.
+  This gives the recorded 1916 (720 dpi, coefficient 8070), 1277 (1080, 8070)
+  and 3652 (540, 5645), and predicts 922 at 1440 (8070). The native driver uses the
+  same rule (`feed_steps` in [`protocol.py`](../native/xhg/protocol.py)).
 - **The coefficient per pass count.** The board's table (see
   [board parameters](board-parameters.md#answer-to-0x30)) has 5645 for 3 passes and
   8070 for 4, 6 and 8 passes on ECO and Photo media; DYE media have 5645 at 8 passes.
@@ -100,9 +103,9 @@ print the colour chart to a file at:
 - **v720x1440**, Intensity 2.
 
 Name them `chart_v360x1440_i2.prn` and so on, and set the properties back afterwards.
-Each takes about five minutes. Measure them with `xhgprint measure ... -o NAME.npz`
-and a new name: without `-o`, a 720 × 720 chart would overwrite the 360 × 720 table,
-which has the same name today.
+Each takes about five minutes. Measure them with `xhgprint measure`: the charts at 720
+across become `720x720-i2.npz` and `720x1440-i2.npz` and leave the 360 × 720 table
+alone; the 360 × 1440 chart becomes `1440-i2.npz`.
 
 If the tables match the existing ones, the new modes need no new charts. If not, each
 mode needs charts at the Intensities the media use (2, 3 and 4).
@@ -129,23 +132,35 @@ pixel at 720 across turns into drops, and how two passes share a line at 8 passe
 
 Without new recordings:
 
-- feed steps from the coefficient in the board's answer to `0x35`, instead of the
-  built-in 1916 and 1277;
-- the horizontal resolution as a parameter in the RIP, the raster, the sources and the
-  ink test, which assume 360 across today;
-- colour table names with both resolutions (for example `720x720-i2.npz`), falling
-  back to today's names for 360 across;
-- CUPS: an explicit list of Resolution choices. The filter now reads every choice that
-  starts with "720" as 360 × 720, so a `720x1440dpi` choice would print at 360 × 720.
-  The names `720dpi` and `1080dpi` must stay, or the queue loses its saved default;
+- *Done:* feed steps from the coefficient in the board's answer to `0x35`, instead of
+  the built-in 1916 and 1277. The converter assumes the coefficients of this board's
+  Photo table (`JOB_COEFFICIENT`: 5645 at 540, 8070 at 720, 1080 and 1440); when the
+  board answers another one for the job's resolution, the sender computes the steps of
+  every pass again. Every recorded job still replays byte for byte;
+- *Done:* the horizontal resolution as a parameter (`xdpi`, default 360) in the RIP,
+  the raster, the sources and the ink test. A picture made at 720 across has twice the
+  pixels across for the same width and says 720 in its MRL header. Nothing asks for it
+  yet (no CLI or CUPS option), and the converter still refuses it;
+- *Done:* colour table names with both resolutions (for example `720x720-i2.npz`),
+  with today's names for 360 across, so the existing tables keep working. A table
+  stores its `xdpi`; one without it counts as 360 across. `measure` names the table
+  after the chart's resolution, `rip`, `go` and `inktest` refuse a table made for
+  another resolution, and the CUPS filter looks for the 360-across table;
+- *Done:* CUPS: an explicit list of Resolution choices (`RESOLUTIONS` in
+  [`cupsfilter.py`](../native/xhg/cupsfilter.py)), each with its resolution across and
+  down, which the filter carries to the colour table, the picture and the test page.
+  It also takes `360x720dpi` and `360x1080dpi`; any other value prints at the queue's
+  default with a warning, so a `720x1440dpi` no longer prints at 360 × 720. A test keeps
+  the PPD's choices and the list the same. The names `720dpi` and `1080dpi` must stay,
+  or the queue loses its saved default; a new mode needs an entry in both;
 - media limits per mode, or a limit that means the same ink per area in every mode:
   *Most drops a pixel* counts drops per 360 dpi pixel, so the same number lets
   through 1.33 times the ink per area at 1440 that it does at 1080.
 
 After the recordings:
 
-- 360 × 1440: a resolution entry with 8 passes and its own feed; the line geometry
-  assumes a feed of 107 everywhere today (`FEED` in
+- 360 × 1440: a resolution entry with 8 passes and its own feed (103 by
+  `regular_feed`); the line geometry assumes a feed of 107 everywhere today (`FEED` in
   [`convert.py`](../native/xhg/convert.py)).
 - 720 across: how a pixel maps to records and drops, rich black, and the width in the
   job query.

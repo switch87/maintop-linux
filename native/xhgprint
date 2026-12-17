@@ -157,9 +157,9 @@ def cmd_measure(a):
         table = chart.measure(mrl)
     except (MrlError, ValueError) as e:
         sys.exit(f"xhgprint: {e}")
-    out = a.output or chart.default_table(mrl.ydpi, a.intensity)
-    chart.save_table(out, table, mrl.ydpi, os.path.basename(a.mrl))
-    print(f"{out}: colour table for 360 x {mrl.ydpi} dpi, Intensity {a.intensity:g}")
+    out = a.output or chart.default_table(mrl.ydpi, a.intensity, mrl.xdpi)
+    chart.save_table(out, table, mrl.ydpi, os.path.basename(a.mrl), xdpi=mrl.xdpi)
+    print(f"{out}: colour table for {mrl.xdpi} x {mrl.ydpi} dpi, Intensity {a.intensity:g}")
 
 
 def _medium(a):
@@ -172,15 +172,16 @@ def _medium(a):
         sys.exit(f"xhgprint: {e}")
 
 
-def _colour_table(a, intensity):
+def _colour_table(a, intensity, xdpi=360):
     from xhg import chart
-    path = a.table or chart.default_table(a.dpi, intensity)
+    path = a.table or chart.default_table(a.dpi, intensity, xdpi)
     if not os.path.exists(path):
-        sys.exit(f"xhgprint: no colour table for 360 x {a.dpi} dpi at Intensity {intensity:g} "
+        sys.exit(f"xhgprint: no colour table for {xdpi} x {a.dpi} dpi at Intensity {intensity:g} "
                  f"at {path}; see native/README.md, 'Colour table'")
     table, ydpi = chart.load_table(path)
-    if ydpi != a.dpi:
-        sys.exit(f"xhgprint: {path} is for 360 x {ydpi} dpi, not {a.dpi}")
+    made = (chart.table_xdpi(path), ydpi)
+    if made != (xdpi, a.dpi):
+        sys.exit(f"xhgprint: {path} is for {made[0]} x {made[1]} dpi, not {xdpi} x {a.dpi}")
     return table
 
 

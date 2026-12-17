@@ -3,6 +3,7 @@
 import glob
 import io
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -22,6 +23,7 @@ from test_convert import image, random_pixels   # noqa: E402
 from test_protocol import FakeBoard, small_job   # noqa: E402
 
 ENV = {"XHG_MEDIA": "/nonexistent/media.json"}       # not the media of the computer the tests run on
+QUEUE_PPD = os.path.join(os.path.dirname(os.path.dirname(HERE)), "cups", "xp600-maintop-linux.ppd")
 
 
 def test_stream_round_trip():
@@ -92,6 +94,70 @@ def test_filter_reads_stdin_and_the_ppd_default(tmp_path):
     out.seek(0)
     job = next(jobfile.read_stream(out))
     assert rc == 0 and struct.unpack_from("<H", job.setup[1], 18)[0] == 720
+
+
+def job_resolution(out):
+    """(xdpi, ydpi) in the job query of the first job of a stream."""
+    out.seek(0)
+    return struct.unpack_from("<HH", next(jobfile.read_stream(out)).setup[1], 16)
+
+
+def run_resolution(tmp_path, options, ppd=None):
+    """(return code, (xdpi, ydpi) of the job, messages) for the square with these options;
+    ppd is the text of the queue's PPD, or None for a queue without one."""
+    env = dict(ENV)
+    if ppd is not None:
+        (tmp_path / "q.ppd").write_text(ppd)
+        env["PPD"] = str(tmp_path / "q.ppd")
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "g", "t", "1", options, str(make_pdf(tmp_path, SVG))], io.BytesIO(), out,
+                         err, tables=save_tables(tmp_path / "colour"), environ=env)
+    return rc, job_resolution(out) if rc == 0 else None, err.getvalue()
+
+
+@tools
+@pytest.mark.parametrize("value, ydpi", [("720dpi", 720), ("1080dpi", 1080), ("360x720dpi", 720),
+                                         ("360x1080dpi", 1080)])
+def test_filter_knows_each_resolution(tmp_path, value, ydpi):
+    rc, got, err = run_resolution(tmp_path, f"Resolution={value}")
+    assert rc == 0 and got == (360, ydpi) and "WARNING" not in err, err
+
+
+@tools
+@pytest.mark.parametrize("options, ppd, unknown, ydpi", [
+    ("Resolution=720x1440dpi", "*DefaultResolution: 1080dpi\n", "720x1440dpi", 1080),     # not 360 x 720
+    ("Resolution=720x1440dpi", None, "720x1440dpi", 1080),
+    ("Resolution=1440dpi", "*DefaultResolution: 720dpi\n", "1440dpi", 720),
+    ("Resolution=720", "*DefaultResolution: 1080dpi\n", "720", 1080),
+    ("", "*DefaultResolution: 720x1440dpi\n", "720x1440dpi", 1080),        # a queue default it does not know
+])
+def test_an_unknown_resolution_prints_at_the_queue_default(tmp_path, options, ppd, unknown, ydpi):
+    rc, got, err = run_resolution(tmp_path, options, ppd)
+    assert rc == 0 and got == (360, ydpi), err
+    assert f"WARNING: unknown Resolution {unknown}" in err
+
+
+@tools
+@pytest.mark.parametrize("ppd, ydpi", [("*DefaultResolution: 720dpi\n", 720), (None, 1080), ("queue", 1080)])
+def test_without_a_resolution_the_filter_takes_the_queue_default(tmp_path, ppd, ydpi):
+    if ppd == "queue":
+        with open(QUEUE_PPD, encoding="latin-1") as f:
+            ppd = f.read()
+    rc, got, err = run_resolution(tmp_path, "", ppd)
+    assert rc == 0 and got == (360, ydpi) and "WARNING" not in err, err
+
+
+def test_the_resolutions_in_the_print_dialog_are_those_of_the_filter():
+    # the names stay as they are: CUPS keeps a queue's default only while its choice is in the PPD
+    with open(QUEUE_PPD, encoding="latin-1") as f:
+        text = f.read()
+    names = re.findall(r"^\*Resolution (\S+?)[/:]", text, re.M)
+    choices = re.findall(r'^\*Resolution (\S+?)/(\d+) x (\d+) dpi: "<</HWResolution\[(\d+) (\d+)\]>>setpagedevice"$',
+                         text, re.M)
+    assert sorted(names) == sorted(cupsfilter.RESOLUTIONS) and len(choices) == len(names)
+    for name, *dpi in choices:
+        x, y, hx, hy = map(int, dpi)
+        assert cupsfilter.RESOLUTIONS[name] == (x, y) == (hx, hy)
 
 
 @tools
@@ -221,8 +287,8 @@ def test_the_test_page_is_the_ink_test(tmp_path, monkeypatch, banner, given):
     thick = media.Medium("Thick paper", 2, black=0.3, limit=4)
     media.save([thick], tmp_path / "media.json")
     made, make = [], inktest.make
-    monkeypatch.setattr(inktest, "make", lambda table, ydpi, title, medium: made.append(
-        (table.shape, ydpi, title, medium)) or make(table, ydpi, title, medium))
+    monkeypatch.setattr(inktest, "make", lambda table, ydpi, title, medium, xdpi: made.append(
+        (table.shape, xdpi, ydpi, title, medium)) or make(table, ydpi, title, medium, xdpi=xdpi))
     (tmp_path / "testprint").write_bytes(TEST_PAGES[banner])
     args = ["xhgrip", "1", "g", "t", "1", "Resolution=720dpi XHGMedium=Thick paper"]
     args += [str(tmp_path / "testprint")] if given == "file" else []
@@ -230,11 +296,37 @@ def test_the_test_page_is_the_ink_test(tmp_path, monkeypatch, banner, given):
     rc = cupsfilter.main(args, io.BytesIO(TEST_PAGES[banner] if given == "stdin" else b""), out, err,
                          tables=save_tables(tmp_path / "colour"), environ={"XHG_MEDIA": str(tmp_path / "media.json")})
     assert rc == 0, err.getvalue()
-    assert made == [((17, 17, 17, 4, 3), 720, "Thick paper, Intensity 2, 360 x 720 dpi", thick)]
+    assert made == [((17, 17, 17, 4, 3), 360, 720, "Thick paper, Intensity 2, 360 x 720 dpi", thick)]
     assert "INFO: test page: the ink test, Thick paper, Intensity 2, 360 x 720 dpi" in err.getvalue()
     out.seek(0)
     job = next(jobfile.read_stream(out))
     assert job.source == "ink test: Thick paper, Intensity 2, 360 x 720 dpi" and any(d for _, d in job.passes)
+
+
+@tools
+def test_the_filter_takes_both_resolutions_from_the_choice(tmp_path, monkeypatch):
+    # a choice at 720 across, which the converter does not take yet: the colour table, the
+    # picture, the raster and the test page all get 720 across from it, and convert refuses it
+    from xhg import convert, inktest, rip
+    from xhg.convert import ConvertError
+    monkeypatch.setitem(cupsfilter.RESOLUTIONS, "720x720dpi", (720, 720))
+    table = np.zeros((17, 17, 17, 4, 3), np.float32)
+    table[:8, :8, :8, 0, 2] = 1
+    chart.save_table(tmp_path / chart.table_name(720, 2, xdpi=720), table, 720, "test", xdpi=720)
+    made, stream = [], convert.stream
+    monkeypatch.setattr(convert, "stream", lambda raster, **kw: made.append(
+        (raster.xdpi, raster.ydpi, raster.width)) or stream(raster, **kw))
+    monkeypatch.setattr(inktest, "make", lambda table, ydpi, title, medium, xdpi: made.append(
+        (title, xdpi)) or rip.rip(np.zeros((8, 8, 3), np.uint8), table, ydpi, xdpi=xdpi))
+    args = ["xhgrip", "1", "g", "t", "1", "Resolution=720x720dpi"]
+    for given, stdin, want in (
+            ([str(make_pdf(tmp_path, SVG))], b"", [(720, 720, 567)]),                       # 20 mm at 720 dpi
+            ([], TEST_PAGES["pdf-banner"], [("Standard, Intensity 2, 720 x 720 dpi", 720), (720, 720, 8)])):
+        made.clear()
+        with pytest.raises(ConvertError, match="this file: 720 x 720"):
+            cupsfilter.main(args + given, io.BytesIO(stdin), io.BytesIO(), io.StringIO(), tables=str(tmp_path),
+                            environ=ENV)
+        assert made == want
 
 
 def test_other_banner_pages_are_not_printed(tmp_path):
@@ -297,6 +389,16 @@ def test_filter_needs_the_colour_table(tmp_path):
     assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "", "x.pdf"], io.BytesIO(), io.BytesIO(), err,
                            tables=str(tmp_path), environ=ENV) == 1
     assert err.getvalue().startswith("ERROR: no colour table")
+
+
+def test_filter_does_not_take_a_table_for_720_across(tmp_path):
+    table = np.ones((17, 17, 17, 4, 3), np.float32)
+    chart.save_table(tmp_path / chart.table_name(1080, 2, xdpi=720), table, 1080, "test", xdpi=720)
+    err = io.StringIO()
+    assert cupsfilter.main(["xhgrip", "1", "g", "t", "1", "", "x.pdf"], io.BytesIO(), io.BytesIO(), err,
+                           tables=str(tmp_path), environ=ENV) == 1
+    assert err.getvalue().startswith(f"ERROR: no colour table for 360 x 1080 dpi at Intensity 2 "
+                                     f"at {tmp_path / '1080-i2.npz'};")
 
 
 class Board(FakeBoard):

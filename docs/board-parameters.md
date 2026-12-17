@@ -43,7 +43,10 @@ on 2026-12-07.
 | 91 | u8 | 4 | colour bar WIDTH (mm) | `[PRINT] BarWidth` |
 
 The status line of the tool shows `ST:5642-5645-5645-8070-8070-8070`: the
-first six coefficients.
+first six coefficients. The board answers a job's query `0x35` with the
+coefficient for the job's pass count, and MainTop and the native sender turn
+the paper feed of every pass into motor steps with it (see
+[From pixels to drops](protocol.md#from-pixels-to-drops)).
 
 ## Answer to `0x31`
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """Tests for the media in the CUPS queue, with stand-ins for CUPS and pkexec."""
 import os
+import re
 import subprocess
 import sys
 
@@ -51,6 +52,14 @@ def test_update_sends_the_names_and_keeps_the_defaults(queue, tmp_path):
     got = cupsfilter.ppd_defaults(tmp_path / "new.ppd")
     assert (got["PageSize"], got["Resolution"], got["XHGMedium"], got["XHGBlack"], got["XHGLimit"]) == (
         "A2", "720dpi", "Paper", "0.5", "Medium")
+
+
+@pytest.mark.parametrize("default, kept", [("720dpi", "720dpi"), ("1080dpi", "1080dpi"),
+                                           ("720x1440dpi", "1080dpi")])     # a choice that is not there
+def test_the_resolutions_and_their_default_stay(default, kept):
+    text = cupsqueue.ppd([PAPER], with_defaults([WOOL], Resolution=default))
+    assert sorted(re.findall(r"^\*Resolution (\S+?)/", text, re.M)) == sorted(cupsfilter.RESOLUTIONS)
+    assert re.findall(r"^\*DefaultResolution: (\S+)", text, re.M) == [kept]
 
 
 def test_a_custom_page_size_stays_the_default(queue, tmp_path):

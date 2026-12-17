@@ -41,6 +41,41 @@ def shift_pass(command, shift):
     return bytes(out)
 
 
+def board_coefficient(payload):
+    """COEFFICIENT (paper feed for the job's number of passes) from the board's answer to
+    query 0x35, or None."""
+    if len(payload) < 10:
+        return None
+    return struct.unpack_from("<H", payload, 8)[0] or None
+
+
+def job_ydpi(query):
+    """The vertical resolution in a job's 0x35 query, or None."""
+    if len(query) < 20:
+        return None
+    return struct.unpack_from("<H", query, 18)[0] or None
+
+
+def restep_coefficient(ydpi, coefficient):
+    """The board's COEFFICIENT if the motor steps of the passes must be computed for it, else None.
+
+    Only resolutions with a COEFFICIENT assumed here (P.JOB_COEFFICIENT) are recomputed, so the
+    calibration tool's jobs (180 dpi) keep their steps.
+    """
+    assumed = P.JOB_COEFFICIENT.get(ydpi)
+    return coefficient if assumed and coefficient and coefficient != assumed else None
+
+
+def restep_pass(command, ydpi, coefficient):
+    """The OP_PASS payload with the motor steps of its feed (u32 at 36) for coefficient, if any."""
+    feed = struct.unpack_from("<I", command, 32)[0]
+    if coefficient is None or not feed:
+        return command
+    out = bytearray(command)
+    struct.pack_into("<I", out, 36, P.feed_steps(feed, ydpi, coefficient, P.regular_feed(ydpi // 180)))
+    return bytes(out)
+
+
 class Sender:
     def __init__(self, transport, sleep=time.sleep, clock=time.monotonic, seq=1):
         # MainTop starts every job at sequence number 1; the calibration tool
@@ -97,13 +132,17 @@ class Sender:
 
     # -- a whole job ---------------------------------------------------------
     def run(self, job, progress=None):
-        # MainTop puts the board's PRT ORIGIN into every pass; jobs made here assume JOB_ORIGIN,
-        # so the passes move by the difference (the answer to 0x35 reports it).
-        shift = 0
+        # MainTop puts the board's PRT ORIGIN into every pass and computes its motor steps from the
+        # board's COEFFICIENT; jobs made here assume JOB_ORIGIN and P.JOB_COEFFICIENT, so the passes
+        # follow the board where it differs (the answer to 0x35 reports both).
+        shift, ydpi, coefficient = 0, None, None
         for payload in job.setup:
             r = self.query(payload)
-            if payload[6] == 0x35 and board_origin(r.payload):
-                shift = board_origin(r.payload) - JOB_ORIGIN
+            if payload[6] == 0x35:
+                if board_origin(r.payload):
+                    shift = board_origin(r.payload) - JOB_ORIGIN
+                ydpi = job_ydpi(payload)
+                coefficient = restep_coefficient(ydpi, board_coefficient(r.payload))
         self.shift = shift
 
         self._command(job.prepare)
@@ -125,7 +164,7 @@ class Sender:
 
         total = len(job.passes) if hasattr(job.passes, "__len__") else None
         for i, (command, data) in enumerate(job.passes):
-            command = shift_pass(command, shift)
+            command = restep_pass(shift_pass(command, shift), ydpi, coefficient)
             number, _ = P.pass_fields(command)
             deadline = self.clock() + PASS_TIMEOUT
             while True:

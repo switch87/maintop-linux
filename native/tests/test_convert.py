@@ -265,6 +265,13 @@ def test_pass_command_like_maintop():
     assert convert.pass_command(1, 545792, 107, 418, 1172, 1177, 0)[58] == 1
 
 
+def test_feed_steps_come_from_the_boards_coefficient():
+    # MainTop's 1916 and 1277 for COEFFICIENT 8070; 3652 for 540 dpi (5645), which stays refused
+    assert [convert.RESOLUTIONS[ydpi].feed_steps for ydpi in (720, 1080)] == [1916, 1277]
+    assert convert.Resolution(540, 2, 3).feed_steps == 3652
+    assert sorted(convert.RESOLUTIONS) == [720, 1080]
+
+
 def test_job_commands_like_maintop():
     # MainTop's job of 07/12: 12472 x 1984 pixels (880 x 70 mm), job id 0x0648f5f5
     job = convert.convert(image(12472, 34, {(K, 1, 33)}, page_height=1984), job_id=0x0648F5F5)
@@ -328,3 +335,12 @@ def test_refuses_what_is_not_understood_yet():
     other = MrlFile(header(40, 5, colours=4, xdpi=720, ydpi=360) + esc_s(0x41))
     with pytest.raises(convert.ConvertError, match="360 x 720"):
         convert.convert(other)
+
+
+def test_refuses_a_raster_at_720_across():
+    import numpy as np
+    from xhg.raster import Raster
+    wide = Raster(np.full((4, 5, 10), 0xFF, np.uint8), 40, 720, xdpi=720)
+    for make in (convert.convert, convert.stream):
+        with pytest.raises(convert.ConvertError, match=r"this file: 720 x 720"):
+            make(wide)

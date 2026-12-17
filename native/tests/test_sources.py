@@ -48,6 +48,23 @@ def test_svg_scaled_to_a_width(tmp_path):
 
 
 @tools
+def test_svg_and_pdf_at_720_across(tmp_path):
+    (tmp_path / "a.svg").write_text(SVG)
+    for path in (tmp_path / "a.svg", make_pdf(tmp_path)):
+        narrow = sources.open_source(path, 720)
+        src = sources.open_source(path, 720, xdpi=720)
+        assert (src.width, src.height) == (567, narrow.height)           # 20 mm: 283 pixels at 360
+        middle = src.height // 2
+        band = src.strip(0, src.height)
+        assert band.shape == (src.height, 567, 3)
+        assert band[middle, 270].tolist() == [0, 0, 0] and band[middle, 297].tolist() == [255, 255, 255]
+        scaled = sources.open_source(path, 1080, width_mm=40, xdpi=720)
+        assert (scaled.width, scaled.height) == (1134, 850)
+        for s in (narrow, src, scaled):
+            s.close()
+
+
+@tools
 def test_pdf_bands_join_up(tmp_path):
     pdf = make_pdf(tmp_path, SVG.replace('fill="#000"', 'fill="#3a7"'))
     src = sources.open_source(pdf, 720)
@@ -74,3 +91,16 @@ def test_image_with_resolution_keeps_its_size(tmp_path):
     Image.new("RGB", (72, 36)).save(tmp_path / "a.png", dpi=(72, 72))     # 1 x 0.5 inch
     src = sources.open_source(tmp_path / "a.png", 720)
     assert (src.width, src.height) == (360, 360)
+
+
+def test_image_at_720_across_has_twice_the_columns(tmp_path):
+    from PIL import Image
+    img = Image.new("RGB", (72, 36), (255, 255, 255))
+    img.paste((0, 0, 0), (0, 0, 36, 36))                                # left half black
+    img.save(tmp_path / "a.png", dpi=(72, 72))                          # 1 x 0.5 inch
+    src = sources.open_source(tmp_path / "a.png", 720, xdpi=720)
+    assert (src.width, src.height) == (720, 360)
+    band = src.strip(0, src.height)
+    assert band[180, 300].tolist() == [0, 0, 0] and band[180, 420].tolist() == [255, 255, 255]
+    src = sources.open_source(tmp_path / "a.png", 1080, width_mm=50.8, xdpi=720)
+    assert (src.width, src.height) == (1440, 1080)

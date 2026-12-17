@@ -2,7 +2,8 @@
 """Tests for the native sender. Run: python3 -m pytest native/tests
 
 With XHG_CAPTURE=/path/to/capture_*.bin, every complete job in that capture is
-also rebuilt and compared with what the vendor software sent.
+also rebuilt and compared with what the vendor software sent, and the motor
+steps of MainTop's passes are checked against the rule in protocol.feed_steps.
 """
 import os
 import struct
@@ -69,6 +70,27 @@ def test_data_packets(n_packets):
 def test_single_packet_pass_is_refused():
     with pytest.raises(P.ProtocolError):
         P.data_transfers(1, b"\0" * 100)
+
+
+def test_feed_steps_like_maintop():
+    # recorded on 06/12 and 07/12: COEFFICIENT 8070 at 720 and 1080 dpi, 5645 at 540 dpi
+    assert P.feed_steps(107, 720, 8070, 107) == 1916
+    assert P.feed_steps(107, 1080, 8070, 107) == 1277
+    assert P.feed_steps(214, 1080, 8070, 107) == 2554
+    assert P.feed_steps(107, 540, 5645, 107) == 3652
+    assert P.feed_steps(535, 540, 5645, 107) == 18260
+    assert P.feed_steps(103, 1440, 8070, 103) == 922          # predicted, not recorded
+
+
+def test_feed_steps_round_up_from_six_tenths():
+    assert P.feed_steps(3, 720, 8070, 107) == 54               # 53.72 steps
+    assert P.feed_steps(5, 720, 8070, 107) == 89               # 89.53: cut, where round() gives 90
+    assert P.feed_steps(112, 720, 8070, 107) == 1916 + 89      # a regular feed and the rest
+
+
+def test_regular_feed():
+    assert [P.regular_feed(pitch) for pitch in (3, 4, 6, 8)] == [107, 107, 107, 103]
+    assert P.regular_feed(4, feather_depth=50) == 119
 
 
 def pass_command(number, size, direction=0):
@@ -224,16 +246,48 @@ def test_rebuild_recorded_capture():
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+def answer(events, sub):
+    """The board's accepted answer to query `sub` among the recorded events of a job."""
+    asked = False
+    for kind, data in events:
+        if kind == "W":
+            asked = data.startswith(P.MAGIC + P.TAG_CMD) and data[32] == P.OP_QUERY and data[38] == sub
+        elif asked and len(data) == P.CMD_SIZE:
+            r = P.Reply(data)
+            if r.op == sub and r.ok == 1:
+                return r.payload
+    raise AssertionError(f"no answer to query {sub:#x}")
+
+
+@pytest.mark.skipif(not os.environ.get("XHG_CAPTURE"), reason="set XHG_CAPTURE to a capture file")
+def test_recorded_feed_steps_follow_the_boards_coefficient():
+    from xhg import capture
+    checked = 0
+    for cj in capture.jobs(os.environ["XHG_CAPTURE"], keep_events=True):
+        ydpi = S.job_ydpi(next(q for q in cj.setup if q[6] == 0x35))
+        if ydpi not in P.JOB_COEFFICIENT:
+            continue                         # not MainTop's: the calibration tool's jobs are at 180 dpi
+        coefficient = S.board_coefficient(answer(cj.events, 0x35))
+        for n in cj.order:
+            feed, steps = struct.unpack_from("<II", cj.commands[n], 32)
+            assert P.feed_steps(feed, ydpi, coefficient, P.regular_feed(ydpi // 180)) == steps, \
+                (f"{cj.when:%H:%M:%S}", ydpi, coefficient, n, feed, steps)
+        checked += 1
+    if not checked:
+        pytest.skip("no MainTop job in this capture")
+
+
 from xhg import sender as S                  # noqa: E402
 from xhg.convert import pass_command as real_pass_command   # noqa: E402
 
 
 class OriginBoard(FakeBoard):
-    """FakeBoard whose answer to 0x35 reports PRT ORIGIN."""
+    """FakeBoard whose answer to 0x35 reports PRT ORIGIN and the COEFFICIENT."""
 
-    def __init__(self, origin):
+    def __init__(self, origin, coefficient=0):
         super().__init__()
         self.origin = origin
+        self.coefficient = coefficient
         self.busy_once = False
 
     def write(self, data):
@@ -241,6 +295,7 @@ class OriginBoard(FakeBoard):
                 and data[38] == 0x35:
             self.writes.append(data)
             payload = bytearray(struct.pack("<6H", 0x35, 1, 0, 2, 0, 0).ljust(30, b"\0"))
+            struct.pack_into("<H", payload, 8, self.coefficient)
             struct.pack_into("<H", payload, 22, self.origin)
             self.queue.append(P.command(0x300, bytes(payload)))
             return
@@ -280,3 +335,65 @@ def test_no_origin_in_the_answer_moves_nothing():
     board = OriginBoard(0)
     Sender(board, sleep=lambda s: None).run(origin_job())
     assert pass_positions(board)[-1] == (417, 1265, 422)
+
+
+def feed_job(ydpi, feeds):
+    """A job at ydpi whose passes have these (feed, motor steps): a skipping pass, then data passes."""
+    data = bytes(range(256)) * 80
+    passes = []
+    for n, (feed, steps) in enumerate(feeds, 1):
+        size = len(data) if n > 1 else 0
+        start, ink_end, next_start = (417, 1265, 422) if size else (0, 0, 0)
+        command = bytearray(real_pass_command(n, size, feed, start, ink_end, next_start, 0))
+        struct.pack_into("<I", command, 36, steps)
+        passes.append((bytes(command), data if size else b""))
+    query = P.query_payload(0x35, struct.pack("<IIHHH", 96, 400, 360, ydpi, 360))
+    return Job(setup=[P.query_payload(0x45), query],
+               prepare=struct.pack("<HH", P.OP_PREPARE, P.CONST),
+               start=struct.pack("<HH", P.OP_START, P.CONST),
+               passes=passes, end=struct.pack("<HH", P.OP_END, P.CONST), source="test")
+
+
+def sent_passes(board):
+    """{pass number: OP_PASS payload} as the board got them."""
+    return {struct.unpack_from("<H", w, 60)[0]: w[32:126] for w in board.writes
+            if w.startswith(P.MAGIC + P.TAG_CMD) and struct.unpack_from("<H", w, 32)[0] == P.OP_PASS}
+
+
+def sent_steps(board):
+    return [struct.unpack_from("<II", c, 32) for _, c in sorted(sent_passes(board).items())]
+
+
+def test_feed_steps_follow_the_boards_coefficient():
+    # jobs made here assume COEFFICIENT 8070 at 720 dpi; with 7000 a step moves the paper less
+    feeds = [(428, 4 * 1916), (107, 1916), (107, 1916)]
+    same, other = OriginBoard(S.JOB_ORIGIN, 8070), OriginBoard(S.JOB_ORIGIN + 71, 7000)
+    Sender(same, sleep=lambda s: None).run(feed_job(720, feeds))
+    Sender(other, sleep=lambda s: None).run(feed_job(720, feeds))
+    assert sent_steps(same) == feeds
+    assert sent_steps(other) == [(428, 4 * 2209), (107, 2209), (107, 2209)]
+    assert pass_positions(other)[-1] == (488, 1336, 493)             # PRT ORIGIN still applies
+    for n, command in sent_passes(other).items():                    # nothing else changes
+        want = S.shift_pass(feed_job(720, feeds).passes[n - 1][0], 71)
+        assert command[:36] + command[40:] == want[:36] + want[40:]
+
+
+def test_feed_steps_stay_when_the_board_agrees_or_the_job_is_not_ours():
+    cases = [(540, 5645, [(535, 18260), (107, 3652), (107, 3652)]),   # MainTop's 360 x 540 job of 06/12
+             (1080, 8070, [(214, 2554), (107, 1277), (107, 1277)]),
+             (180, 5642, [(179, 0), (179, 6966)])]                     # the calibration tool's jobs
+    for ydpi, coefficient, feeds in cases:
+        board = OriginBoard(S.JOB_ORIGIN, coefficient)
+        Sender(board, sleep=lambda s: None).run(feed_job(ydpi, feeds))
+        assert sent_steps(board) == feeds, ydpi
+
+
+def test_no_coefficient_or_resolution_keeps_the_steps():
+    assert S.board_coefficient(bytes(8)) is None
+    assert S.board_coefficient(bytes(30)) is None                     # 0 is not a coefficient
+    assert S.board_coefficient(struct.pack("<6H", 0x35, 1, 0, 2, 7000, 0)) == 7000
+    assert S.job_ydpi(P.query_payload(0x35)) is None
+    assert S.job_ydpi(feed_job(1080, []).setup[1]) == 1080
+    for board in (OriginBoard(S.JOB_ORIGIN), OriginBoard(S.JOB_ORIGIN, 7000)):
+        Sender(board, sleep=lambda s: None).run(origin_job())          # its 0x35 query has no resolution
+        assert sent_steps(board) == [(107, 1916), (107, 1916)]

@@ -39,7 +39,10 @@ size up to 1800 mm wide); the picture is printed from the top left corner
 (see [Where the page lands on the media](#where-the-page-lands-on-the-media)),
 and white space at the top is fed through without printing. Options:
 
-- **Resolution:** 360 × 720 or 360 × 1080 dpi (default).
+- **Resolution:** 360 × 720 or 360 × 1080 dpi (default). For `lp -o`:
+  `Resolution=720dpi` or `1080dpi` (also written `360x720dpi`, `360x1080dpi`).
+  Any other value prints at the queue's default resolution, with a warning
+  in the job's log.
 - **Medium:** the material you print on, with its own ink settings (see
   [Media](#media)). **Standard** prints as MainTop does at Intensity 2.
 - **Print Test Page** in the printer settings prints the

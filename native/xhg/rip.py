@@ -28,9 +28,9 @@ OFFSETS = ((0, 0), (64, 32), (32, 96), (96, 64))      # per plane (K C M Y): lin
 BAND = 512             # lines a StreamRaster asks of its source at a time
 
 
-def load_image(path, width_mm, ydpi):
-    """The image as (lines, width, 3) uint8 RGB at 360 x ydpi dpi, width_mm wide, on white."""
-    return sources.image_source(path, ydpi, width_mm).rgb
+def load_image(path, width_mm, ydpi, xdpi=360):
+    """The image as (lines, width, 3) uint8 RGB at xdpi x ydpi dpi, width_mm wide, on white."""
+    return sources.image_source(path, ydpi, width_mm, xdpi).rgb
 
 
 def lookup(rgb, table):
@@ -128,12 +128,12 @@ def raster_block(rgb, y0, table, thresholds, deep_black=None, ink=inks.ALL, rich
     return data
 
 
-def rip(rgb, table, ydpi, thresholds=None, deep_black=None, ink=inks.ALL, rich_black=True):
-    """(lines, width, 3) uint8 RGB at 360 x ydpi dpi -> Raster."""
+def rip(rgb, table, ydpi, thresholds=None, deep_black=None, ink=inks.ALL, rich_black=True, xdpi=360):
+    """(lines, width, 3) uint8 RGB at xdpi x ydpi dpi -> Raster."""
     if thresholds is None:
         thresholds = bluenoise.matrix()
     return Raster(raster_block(rgb, 0, table, thresholds, deep_black, ink, rich_black), rgb.shape[1], ydpi,
-                  rich_black_done=ink != inks.ALL)
+                  rich_black_done=ink != inks.ALL, xdpi=xdpi)
 
 
 class StreamRaster:
@@ -143,14 +143,15 @@ class StreamRaster:
     the next pass, so the last KEEP bands stay; older bands are never asked again. The next
     `ahead` bands are made at the same time in `workers` threads (pdftoppm is a process of
     its own and numpy releases the interpreter lock), so the printer rarely waits for one.
-    An error in a band is raised when its first line is read. Close it before its source."""
-    xdpi = 360
+    An error in a band is raised when its first line is read. Close it before its source.
+    xdpi and ydpi say the resolution the source was made at."""
     colours = 4
     KEEP = 4
 
     def __init__(self, source, table, ydpi, thresholds=None, deep_black=None, workers=None, ink=inks.ALL,
-                 rich_black=True):
-        self.source, self.table, self.ydpi, self.deep_black = source, table, ydpi, deep_black
+                 rich_black=True, xdpi=360):
+        self.source, self.table, self.deep_black = source, table, deep_black
+        self.xdpi, self.ydpi = xdpi, ydpi
         self.ink, self.rich_black, self.rich_black_done = ink, rich_black, ink != inks.ALL
         self.thresholds = bluenoise.matrix() if thresholds is None else thresholds
         self.width, self.height = source.width, source.height
@@ -193,4 +194,4 @@ class StreamRaster:
         for y0 in range(0, self.height, BAND):
             block = self._block(y0)
             data[:, y0:y0 + block.shape[1]] = block
-        return Raster(data, self.width, self.ydpi, self.rich_black_done)
+        return Raster(data, self.width, self.ydpi, self.rich_black_done, self.xdpi)

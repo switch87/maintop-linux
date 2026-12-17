@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Copyright (C) 2026 Gert Pellin
-"""The RIP's output: four planes (K C M Y) of 2-bit pixels at 360 x ydpi dpi.
+"""The RIP's output: four planes (K C M Y) of 2-bit pixels at xdpi x ydpi dpi (360 across
+unless given).
 
 A Raster has the interface of xhg.mrl.MrlFile (width, height, xdpi, ydpi, colours,
 bytes_per_plane, lines()), so xhg.convert.convert() takes it as it is, and save()
@@ -39,16 +40,15 @@ def _record(tag, data=b""):
 
 
 class Raster:
-    xdpi = 360
     colours = 4
 
-    def __init__(self, data, width, ydpi, rich_black_done=False):
+    def __init__(self, data, width, ydpi, rich_black_done=False, xdpi=360):
         """data: (4, lines, bytes_per_plane) uint8, packed with pack(). rich_black_done says
         that C, M and Y under full black are in it already, so convert() must not add them."""
         self.rich_black_done = rich_black_done
         self.data = data
         self.width = width
-        self.ydpi = ydpi
+        self.xdpi, self.ydpi = xdpi, ydpi
         self.height = data.shape[1]
         self.bytes_per_plane = data.shape[2]
 

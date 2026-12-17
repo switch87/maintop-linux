@@ -74,11 +74,12 @@ The vendor software only sends the hello when it connects.
 
 Besides the byte count and pass number, the pass command describes the pass:
 u32 at offset 32 is the paper feed in lines of the picture (see
-[From pixels to drops](#from-pixels-to-drops)), u16 at 46 is the carriage
-position where the data starts, in 1/180 inch, and byte 56 is the direction
-(passes alternate 0 and 1 in bidirectional printing). Seen so far, meaning
-not certain: u32 at 36, u16 at 44 and 54 (`30000`, speed?), u16 at 48 and 50
-(more carriage positions; 46 equals 50 of the previous pass).
+[From pixels to drops](#from-pixels-to-drops)), u32 at 36 the same feed in
+motor steps, u16 at 46 is the carriage position where the data starts, in
+1/180 inch, and byte 56 is the direction (passes alternate 0 and 1 in
+bidirectional printing). Seen so far, meaning not certain: u16 at 44 and 54
+(`30000`, speed?), u16 at 48 and 50 (more carriage positions; 46 equals 50
+of the previous pass).
 
 ## Print data
 
@@ -174,7 +175,12 @@ Other details it copies from MainTop's jobs:
   from the COEFFICIENT in the board's answer to `0x35` (u16 at payload offset
   8; 8070 at 720 and 1080, 5645 at 540): steps per line = 409,600 × 10,000 /
   (coefficient × ydpi × 39.37008), and the steps of a feed are feed × steps per
-  line cut to a whole number, plus 1 if the fraction is 0.6 or more. See
+  line cut to a whole number, plus 1 if the fraction is 0.6 or more; a feed of
+  *k* × 107 lines gets *k* times the steps of 107. The converter assumes this
+  board's coefficients (`JOB_COEFFICIENT` in
+  [`xhg/protocol.py`](../native/xhg/protocol.py)); when the board answers
+  another one for the job's resolution, the sender computes the steps of every
+  pass again, as it moves the passes for PRT ORIGIN. See
   [Higher resolutions](higher-resolutions.md).
 - u16 at 48 is where the ink of the pass ends (rounded to 1/180 inch),
   u16 at 50 where the next pass starts.

@@ -23,22 +23,22 @@ def test_chart_layout():
     assert (img[:32] == 255).all() and (img[:, :32] == 255).all()
 
 
-def fake_chart_raster(ydpi, dx=40, dy=24):
+def fake_chart_raster(ydpi, dx=40, dy=24, xdpi=360):
     """A raster as MainTop would make it from the chart, with plane c of patch i
     filled with value (i + c) % 4, starting dx pixels and dy lines from the corner."""
-    ph = 32 * ydpi // 360
+    pw, ph = 32 * xdpi // 360, 32 * ydpi // 360
     rows = -(-17 ** 3 // chart.COLUMNS)
-    values = np.zeros((4, dy + rows * ph, dx + chart.COLUMNS * 32), np.uint8)
+    values = np.zeros((4, dy + rows * ph, dx + chart.COLUMNS * pw), np.uint8)
     for i in range(17 ** 3):
-        y, x = dy + (i // chart.COLUMNS) * ph, dx + (i % chart.COLUMNS) * 32
+        y, x = dy + (i // chart.COLUMNS) * ph, dx + (i % chart.COLUMNS) * pw
         for c in range(4):
-            values[c, y:y + ph, x:x + 32] = (i + c) % 4
-    return raster.Raster(np.stack([raster.pack(v) for v in values]), values.shape[2], ydpi)
+            values[c, y:y + ph, x:x + pw] = (i + c) % 4
+    return raster.Raster(np.stack([raster.pack(v) for v in values]), values.shape[2], ydpi, xdpi=xdpi)
 
 
 def test_measure_reads_back_the_values():
-    for ydpi in (720, 1080):
-        table = chart.measure(fake_chart_raster(ydpi))
+    for xdpi, ydpi in ((360, 720), (360, 1080), (720, 720)):
+        table = chart.measure(fake_chart_raster(ydpi, xdpi=xdpi))
         assert table.shape == (17, 17, 17, 4, 3)
         flat = table.reshape(-1, 4, 3)
         for i in (0, 1, 2, 3, 1000, 4912):
@@ -56,9 +56,30 @@ def test_one_table_per_resolution_and_intensity(monkeypatch, tmp_path):
     assert chart.table_name(720, 5) == "720-i5.npz"
 
 
+def test_table_names_hold_the_resolution_across(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+    assert chart.table_name(720, 2, xdpi=720) == "720x720-i2.npz"
+    assert chart.table_name(1440, 3, xdpi=720) == "720x1440-i3.npz"
+    assert chart.table_name(1440, 2, xdpi=360) == "1440-i2.npz"        # 360 across keeps today's names
+    assert chart.default_table(720, 2, xdpi=720) == str(tmp_path / "maintop-linux" / "colour" / "720x720-i2.npz")
+    assert chart.default_table(720, 2, xdpi=360) == chart.default_table(720, 2)
+
+
 def test_table_saves_and_loads(tmp_path):
     table = np.random.default_rng(3).random((17, 17, 17, 4, 3)).astype(np.float32)
     path = tmp_path / "720.npz"
     chart.save_table(path, table, 720, "chart.prn")
     got, ydpi = chart.load_table(path)
-    assert ydpi == 720 and (got == table).all()
+    assert ydpi == 720 and (got == table).all() and chart.table_xdpi(path) == 360
+    chart.save_table(path, table, 1440, "chart.prn", xdpi=720)
+    got, ydpi = chart.load_table(path)
+    assert ydpi == 1440 and (got == table).all() and chart.table_xdpi(path) == 720
+
+
+def test_a_table_from_before_xdpi_is_for_360_across(tmp_path):
+    table = np.zeros((17, 17, 17, 4, 3), np.float32)
+    path = tmp_path / "720-i2.npz"
+    with open(path, "wb") as f:                     # as every table measured before 720 across
+        np.savez(f, table=table, ydpi=720, source="chart_v360x720.prn")
+    got, ydpi = chart.load_table(path)
+    assert ydpi == 720 and chart.table_xdpi(path) == 360

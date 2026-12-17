@@ -68,26 +68,36 @@ def measure(mrl):
 INTENSITY = 2       # MainTop's default Intensity (Print -> Properties); higher is lighter
 
 
-def table_name(ydpi, intensity=INTENSITY):
+def table_name(ydpi, intensity=INTENSITY, xdpi=360):
     """File name of the colour table for a resolution and MainTop Intensity: MainTop's
-    Intensity changes the raster (not the drops), so each setting has its own table."""
-    return f"{ydpi}-i{intensity:g}.npz"
+    Intensity changes the raster (not the drops), so each setting has its own table.
+    At 360 across the name has only the vertical resolution, as before 720 across."""
+    size = ydpi if xdpi == 360 else f"{xdpi}x{ydpi}"
+    return f"{size}-i{intensity:g}.npz"
 
 
-def default_table(ydpi, intensity=INTENSITY):
+def default_table(ydpi, intensity=INTENSITY, xdpi=360):
     base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    return os.path.join(base, "maintop-linux", "colour", table_name(ydpi, intensity))
+    return os.path.join(base, "maintop-linux", "colour", table_name(ydpi, intensity, xdpi))
 
 
-def save_table(path, table, ydpi, source):
+def save_table(path, table, ydpi, source, xdpi=360):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "wb") as f:
-        np.savez(f, table=table.astype(np.float32), ydpi=ydpi, source=source)
+        np.savez(f, table=table.astype(np.float32), ydpi=ydpi, source=source, xdpi=xdpi)
 
 
 def load_table(path):
+    """(table, ydpi); table_xdpi() gives the resolution across."""
     with np.load(path) as f:
         table, ydpi = f["table"], int(f["ydpi"])
     if table.shape[:3] != (N, N, N) or table.shape[4] != 3:
         raise ValueError(f"{path} is not a colour table")
     return table, ydpi
+
+
+def table_xdpi(path):
+    """The horizontal resolution a colour table was measured at. Tables saved before it was
+    stored are all for 360 across."""
+    with np.load(path) as f:
+        return int(f["xdpi"]) if "xdpi" in f.files else 360

@@ -41,3 +41,12 @@ def test_saved_raster_is_a_valid_spool_file(tmp_path):
     f = MrlFile.load(path)
     assert (f.width, f.height, f.xdpi, f.ydpi, f.colours) == (11, 5, 360, 720, 4)
     assert f.lines() == r.lines()
+
+
+def test_raster_at_720_across_says_so_in_its_header():
+    values = np.random.default_rng(3).integers(0, 4, (4, 5, 22), dtype=np.uint8)
+    r = raster.Raster(np.stack([raster.pack(v) for v in values]), 22, 1080, xdpi=720)
+    assert (r.xdpi, r.ydpi, r.width, r.bytes_per_plane) == (720, 1080, 22, 6)
+    f = MrlFile(r.to_bytes())
+    assert (f.width, f.height, f.xdpi, f.ydpi) == (22, 5, 720, 1080)
+    assert f.lines() == r.lines()

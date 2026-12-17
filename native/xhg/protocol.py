@@ -41,6 +41,13 @@ OP_END = 9
 
 CONST = 0x8631    # payload[2:4] of every command seen so far
 
+# Paper feed. The board answers the job's 0x35 query with a COEFFICIENT: the paper advance in
+# 0.1 mm per VERTI_PULSES motor pulses, for the job's number of passes.
+VERTI_PULSES = 409600     # the board's VERTI-AXIS PULSES
+# The COEFFICIENT jobs made here assume per vertical resolution (3 passes at 540 dpi, 4, 6 and 8
+# at 720, 1080 and 1440): this board's Photo media table, assumed as sender.JOB_ORIGIN is.
+JOB_COEFFICIENT = {540: 5645, 720: 8070, 1080: 8070, 1440: 8070}
+
 
 class ProtocolError(Exception):
     pass
@@ -81,13 +88,37 @@ def pass_fields(payload: bytes):
     """(number, size) from an OP_PASS payload.
 
     The rest of the payload describes the pass: u32 at 32 the paper feed in
-    720 dpi lines, u16 at 46 the carriage position where the data starts (1/180
-    inch), byte 56 the direction. Not certain yet: u32 at 36, u16 at 44 and 54
-    (speed?), u16 at 48/50 (carriage positions; 46 equals 50 of the previous pass).
+    lines of the picture, u32 at 36 the same feed in motor steps (feed_steps),
+    u16 at 46 the carriage position where the data starts (1/180 inch), byte 56
+    the direction. Not certain yet: u16 at 44 and 54 (speed?), u16 at 48/50
+    (carriage positions; 46 equals 50 of the previous pass).
     """
     if payload[0] != OP_PASS:
         raise ProtocolError("not a pass command")
     return struct.unpack_from("<H", payload, 28)[0], struct.unpack_from("<I", payload, 8)[0]
+
+
+def regular_feed(pitch, feather_depth=60):
+    """Lines of a regular paper feed with `pitch` passes per band, by MainTop's driver: a FEATHER
+    DEPTH of 60 % makes 72 of the 180 nozzles overlap (60 % of 120), and the feed is the largest
+    multiple of the pitch in the other nozzles, less one line: 107 at 3, 4 and 6 passes, 103 at 8."""
+    return (180 - feather_depth * 120 // 100) // pitch * pitch - 1
+
+
+def _steps(lines, per_line):
+    """Motor steps of `lines`: cut to a whole number, plus one from a fraction of 0.6 on."""
+    steps = lines * per_line
+    return int(steps) + (1 if steps - int(steps) >= 0.6 else 0)
+
+
+def feed_steps(lines, ydpi, coefficient, regular):
+    """Motor steps (u32 at 36 of the pass command) of a paper feed of `lines` at ydpi, as MainTop
+    computes them from the board's COEFFICIENT: each regular feed in a longer feed counts the
+    steps of one regular feed, and what is left over is rounded the same way."""
+    # pulses per line; a metre is 10000 tenths of a mm and 39.37008 inches
+    per_line = VERTI_PULSES * 10000 / (coefficient * ydpi * 39.37008)
+    whole, rest = divmod(lines, regular)
+    return whole * _steps(regular, per_line) + _steps(rest, per_line)
 
 
 def data_transfers(seq: int, data: bytes):

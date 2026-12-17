@@ -108,14 +108,18 @@ nothing is printed and no ink is used:
    Intensity you want (1 to 5) and with **v360x1080**. Properties → OK
    changes MainTop's printer settings, so set your own back afterwards.
 3. Measure each file, with the Intensity it was made at. The tables go to
-   `~/.local/share/maintop-linux/colour/` as `720-i2.npz` and so on:
+   `~/.local/share/maintop-linux/colour/` as `720-i2.npz` and so on. A chart
+   made at 720 dpi across gets both resolutions in its name, such as
+   `720x720-i2.npz`, so it never replaces a table for 360 across (nothing
+   prints at 720 across yet):
 
    ```bash
    native/xhgprint measure ~/.local/share/wineprefixes/maintop/drive_c/MainTop/TEST/chart_v360x720_i2.prn --intensity 2
    ```
 
 The tables are measured from MainTop and its curve: keep them to yourself.
-`rip` and `go` take `--intensity N` (default the medium's, 2 for Standard) to pick one. On
+`rip` and `go` take `--intensity N` (default the medium's, 2 for Standard) to pick one,
+or `--table FILE`; they refuse a table measured at another resolution. On
 2026-12-07 a small photo ripped at Intensity 1, 3, 4 and 5 matched
 MainTop's own raster of it within 5 % per 1 mm block at each setting.
 

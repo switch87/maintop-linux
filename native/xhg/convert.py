@@ -39,16 +39,18 @@ OVERLAP = NOZZLES - 1 - FEED    # 72: the later pass's nozzles 0..72 share lines
 class Resolution:
     """What changes with the vertical resolution (horizontal is always 360 dpi)."""
 
-    def __init__(self, ydpi, feed_steps, setup_byte, start_byte):
+    def __init__(self, ydpi, setup_byte, start_byte):
         self.ydpi = ydpi
         self.pitch = ydpi // 180            # lines between two nozzles
         self.reach = self.pitch * (NOZZLES - 1)   # nozzle n of pass q prints line FEED*q - reach + pitch*n
-        self.feed_steps = feed_steps        # u32 at 36 of the pass command for a feed of 107 lines
+        # u32 at 36 of the pass command for a feed of 107 lines, for the COEFFICIENT assumed here;
+        # Sender recomputes it when the board reports another one
+        self.feed_steps = P.feed_steps(FEED, ydpi, P.JOB_COEFFICIENT[ydpi], FEED)
         self.setup_byte = setup_byte        # last byte of the 0x35 query
         self.start_byte = start_byte        # u16 at 24 of the start and end commands
 
 
-RESOLUTIONS = {720: Resolution(720, 1916, 3, 4), 1080: Resolution(1080, 1277, 4, 6)}
+RESOLUTIONS = {720: Resolution(720, 3, 4), 1080: Resolution(1080, 4, 6)}
 ROWS = ((5,), (1, 0), (3, 2), (4,))                       # bits of the rows of K, C, M, Y
 OFFSET = {5: 0, 4: 64, 3: 248, 2: 312, 1: 496, 0: 560}   # row positions in records, from K
 ORIGIN = (1670, 1687)           # carriage record of the first record of pixel 0 (K row), per direction,
@@ -138,7 +140,8 @@ def _columns(plane, pixels):
     return int.from_bytes(out, "little")
 
 
-def pass_command(number, size, feed, start, ink_end, next_start, direction, feed_steps=1916):
+def pass_command(number, size, feed, start, ink_end, next_start, direction,
+                 feed_steps=RESOLUTIONS[720].feed_steps):
     """OP_PASS payload. start, ink_end and next_start are carriage positions in 1/180 inch;
     feed_steps is the u32 at 36 for a feed of 107 lines (see Resolution)."""
     return (struct.pack("<HH", P.OP_PASS, P.CONST) + bytes(4) + struct.pack("<I", size) + bytes(16)

@@ -2,6 +2,7 @@
 """Tests for the ink settings and media on xhgprint's command line. Nothing is printed."""
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -10,11 +11,13 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 
 from PIL import Image                          # noqa: E402
 
-from xhg import chart                          # noqa: E402
+from xhg import chart, cupsfilter              # noqa: E402
 from xhg.jobfile import Job                    # noqa: E402
+from test_chart import fake_chart_raster       # noqa: E402
 
 
 @pytest.fixture
@@ -69,20 +72,75 @@ def test_rip_refuses_what_it_cannot_do(xhgprint, tmp_path, args, message):
     assert done.returncode and message in done.stderr and not (tmp_path / "out.xhg").exists()
 
 
-def test_media_lists_the_media_and_writes_the_ppd(xhgprint, tmp_path):
-    said = xhgprint("media").stdout
-    assert "Standard: Intensity 2\n" in said and "Dik papier: Intensity 2, black 0.5\n" in said
-    assert xhgprint("media", "--ppd", "q.ppd").returncode == 0
-    assert "*XHGMedium Dik-papier/Dik papier:" in (tmp_path / "q.ppd").read_text(encoding="latin-1")
+@pytest.mark.parametrize("xdpi, ydpi, message", [
+    (720, 1080, "t.npz is for 720 x 1080 dpi, not 360 x 1080"),
+    (360, 720, "t.npz is for 360 x 720 dpi, not 360 x 1080"),
+])
+def test_rip_refuses_a_table_for_another_resolution(xhgprint, tmp_path, xdpi, ydpi, message):
+    chart.save_table(tmp_path / "t.npz", np.zeros((17, 17, 17, 4, 3), np.float32), ydpi, "test", xdpi=xdpi)
+    done = xhgprint("rip", "black.png", "-o", "out.xhg", "--table", "t.npz")
+    assert done.returncode and message in done.stderr and not (tmp_path / "out.xhg").exists()
 
 
-def test_inktest_asks_before_it_prints(xhgprint, tmp_path, monkeypatch):
+def load_tool():
+    """xhgprint as a module, to run it in the test with the printer taken away."""
     from importlib.machinery import SourceFileLoader
     from importlib.util import module_from_spec, spec_from_loader
     loader = SourceFileLoader("xhgprint_tool", os.path.join(os.path.dirname(HERE), "xhgprint"))
     tool = module_from_spec(spec_from_loader("xhgprint_tool", loader))
     loader.exec_module(tool)
-    done = []
+    return tool
+
+
+def test_go_refuses_a_table_for_720_across(xhgprint, tmp_path, monkeypatch):
+    chart.save_table(tmp_path / "t.npz", np.zeros((17, 17, 17, 4, 3), np.float32), 1080, "test", xdpi=720)
+    tool, done = load_tool(), []
+    monkeypatch.setattr(tool, "_send", lambda job: done.append("send"))
+    monkeypatch.setattr(tool, "open_printer", None)          # whatever happens, no printer
+    monkeypatch.setattr("builtins.input", lambda text: done.append("ask") or "n")
+    monkeypatch.setattr(sys, "argv", ["xhgprint", "go", str(tmp_path / "black.png"), "--table", str(tmp_path / "t.npz")])
+    with pytest.raises(SystemExit, match="is for 720 x 1080 dpi, not 360 x 1080"):
+        tool.main()
+    assert done == []
+
+
+def test_rip_takes_a_table_from_before_xdpi(xhgprint, tmp_path):
+    table = np.zeros((17, 17, 17, 4, 3), np.float32)
+    table[0, 0, 0, 0, 2] = 1
+    with open(tmp_path / "old.npz", "wb") as f:     # as every table measured before 720 across
+        np.savez(f, table=table, ydpi=1080, source="chart_v360x1080.prn")
+    done = xhgprint("rip", "black.png", "-o", "out.xhg", "--table", "old.npz")
+    assert done.returncode == 0, done.stderr
+    assert abs(drops(tmp_path / "out.xhg") - 8) < 0.2
+
+
+@pytest.mark.parametrize("xdpi, ydpi, name", [(720, 720, "720x720-i2.npz"), (360, 720, "720-i2.npz")])
+def test_measure_names_the_table_after_both_resolutions(xhgprint, tmp_path, xdpi, ydpi, name):
+    colour = tmp_path / "maintop-linux" / "colour"
+    old = np.full((17, 17, 17, 4, 3), 0.5, np.float32)
+    chart.save_table(colour / "720-i2.npz", old, 720, "chart_v360x720.prn")
+    before = (colour / "720-i2.npz").read_bytes()
+    fake_chart_raster(ydpi, xdpi=xdpi).save(tmp_path / "chart.prn")
+    done = xhgprint("measure", "chart.prn")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == f"{colour / name}: colour table for {xdpi} x {ydpi} dpi, Intensity 2\n"
+    table, got = chart.load_table(colour / name)
+    assert (chart.table_xdpi(colour / name), got) == (xdpi, ydpi) and table[0, 0, 0, 0].tolist() == [0, 0, 0]
+    if xdpi != 360:
+        assert (colour / "720-i2.npz").read_bytes() == before         # the 360 x 720 table is left alone
+
+
+def test_media_lists_the_media_and_writes_the_ppd(xhgprint, tmp_path):
+    said = xhgprint("media").stdout
+    assert "Standard: Intensity 2\n" in said and "Dik papier: Intensity 2, black 0.5\n" in said
+    assert xhgprint("media", "--ppd", "q.ppd").returncode == 0
+    text = (tmp_path / "q.ppd").read_text(encoding="latin-1")
+    assert "*XHGMedium Dik-papier/Dik papier:" in text
+    assert sorted(re.findall(r"^\*Resolution (\S+?)/", text, re.M)) == sorted(cupsfilter.RESOLUTIONS)
+
+
+def test_inktest_asks_before_it_prints(xhgprint, tmp_path, monkeypatch):
+    tool, done = load_tool(), []
     monkeypatch.setattr(tool, "_send", lambda job: done.append("send"))
     monkeypatch.setattr(tool, "open_printer", None)          # whatever happens, no printer
     monkeypatch.setattr("builtins.input", lambda text: done.append("ask") or "y")

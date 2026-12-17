@@ -60,19 +60,19 @@ HEIGHT = (2 * MARGIN + TEXT + GAP + len(ROWS) * ROW + TEXT + PATCH_H + UNDER
           + GAP + TEXT + BLOCK)
 
 
-def _text(text, ydpi):
-    """Text TEXT mm high as a (lines, width) bool array at 360 x ydpi dpi."""
+def _text(text, ydpi, xdpi=360):
+    """Text TEXT mm high as a (lines, width) bool array at xdpi x ydpi dpi."""
     from PIL import Image, ImageDraw, ImageFont
     size = round(TEXT / 25.4 * ydpi)
     font = ImageFont.load_default(size * 0.8)
     image = Image.new("L", (int(font.getlength(text)) + size // 4, size), 0)
     ImageDraw.Draw(image).text((0, 0), text, fill=255, font=font)
-    return np.asarray(image.resize((round(image.width * 360 / ydpi), size), Image.BOX)) > 127
+    return np.asarray(image.resize((round(image.width * xdpi / ydpi), size), Image.BOX)) > 127
 
 
-def _coverage(text, pt, ydpi):
+def _coverage(text, pt, ydpi, xdpi=360):
     """How much of each pixel text of pt points covers, 0 to 1, as a (lines, width) array at
-    360 x ydpi dpi, one line (line(pt)) high. Drawn at ydpi x ydpi and made narrower, so the
+    xdpi x ydpi dpi, one line (line(pt)) high. Drawn at ydpi x ydpi and resized across, so the
     edges are soft, as pdftoppm draws the text of a PDF."""
     from PIL import Image, ImageDraw, ImageFont
     lines = round(line(pt) / 25.4 * ydpi)
@@ -80,8 +80,8 @@ def _coverage(text, pt, ydpi):
     ascent, descent = font.getmetrics()
     image = Image.new("L", (math.ceil(font.getlength(text)) + 1, lines), 0)
     ImageDraw.Draw(image).text((0, round((lines - ascent - descent) / 2)), text, fill=255, font=font)
-    narrow = image.resize((max(1, round(image.width * 360 / ydpi)), lines), Image.BOX)
-    return np.asarray(narrow, np.float32) / 255
+    across = image.resize((max(1, round(image.width * xdpi / ydpi)), lines), Image.BOX)
+    return np.asarray(across, np.float32) / 255
 
 
 def settings(name, value):
@@ -89,11 +89,11 @@ def settings(name, value):
     return Ink(**{name: value, **({"black": 0} if name == "k" else {})})
 
 
-def make(table, ydpi, title="", medium=STANDARD):
-    """The sheet as a Raster at 360 x ydpi dpi, with the colours of the colour table (the one
+def make(table, ydpi, title="", medium=STANDARD, xdpi=360):
+    """The sheet as a Raster at xdpi x ydpi dpi, with the colours of the colour table (the one
     for the medium's Intensity)."""
     def x(mm):
-        return round(mm / 25.4 * 360)
+        return round(mm / 25.4 * xdpi)
 
     def y(mm):
         return round(mm / 25.4 * ydpi)
@@ -102,13 +102,13 @@ def make(table, ydpi, title="", medium=STANDARD):
     thresholds = bluenoise.matrix()
 
     def write(text, left, top):
-        mask = _text(text, ydpi)
+        mask = _text(text, ydpi, xdpi)
         place = values[0, y(top):y(top) + mask.shape[0], x(left):x(left) + mask.shape[1]]
         place[mask[:place.shape[0], :place.shape[1]]] = 2               # black ink only
 
     def small(rgb, text, sizes, left, top, colour, hard=False):        # left, top: mm in rgb
         for pt in sizes:
-            cover = _coverage(f"{pt:g} pt {text}", pt, ydpi)
+            cover = _coverage(f"{pt:g} pt {text}", pt, ydpi, xdpi)
             if hard:                                            # the colour and white only
                 cover = (cover >= 0.5).astype(np.float32)
             place = rgb[y(top):y(top) + cover.shape[0], x(left):x(left) + cover.shape[1]]
@@ -149,4 +149,4 @@ def make(table, ydpi, title="", medium=STANDARD):
     small(rgb, SAMPLE, SIZES, PAD, PAD, (0, 0, 0))
     small(rgb, SAMPLE, SIZES, half + GAP + PAD, PAD, WHITE)
     put(rgb, MARGIN, top + TEXT, medium.ink, deep_black)
-    return Raster(np.stack([pack(v) for v in values]), values.shape[2], ydpi, rich_black_done=True)
+    return Raster(np.stack([pack(v) for v in values]), values.shape[2], ydpi, rich_black_done=True, xdpi=xdpi)

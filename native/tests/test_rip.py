@@ -73,6 +73,30 @@ def test_load_image_lays_transparency_on_white_and_resizes(tmp_path):
     assert rgb[180, 20].tolist() == [255, 255, 255] and rgb[180, 340].tolist() == [255, 0, 0]
 
 
+def test_load_image_at_720_across_has_twice_the_columns(tmp_path):
+    from PIL import Image
+    img = Image.new("RGB", (100, 50), (255, 0, 0))
+    img.paste((255, 255, 255), (0, 0, 50, 50))          # left half white
+    img.save(tmp_path / "a.png")
+    rgb = rip.load_image(tmp_path / "a.png", 25.4, 720, xdpi=720)
+    assert rgb.shape == (360, 720, 3)                   # 1 inch at 720 dpi across, 0.5 inch at 720 down
+    assert rgb[180, 300].tolist() == [255, 255, 255] and rgb[180, 420].tolist() == [255, 0, 0]
+
+
+def test_rip_and_stream_raster_at_720_across():
+    rgb = np.random.default_rng(8).integers(0, 256, (600, 50, 3), dtype=np.uint8)
+    table = random_table()
+    whole = rip.rip(rgb, table, 1080, THRESHOLDS, xdpi=720)
+    s = rip.StreamRaster(sources.ArraySource(rgb), table, 1080, THRESHOLDS, xdpi=720)
+    made = s.to_raster()
+    assert (whole.xdpi, s.xdpi, made.xdpi) == (720, 720, 720)
+    assert (whole.width, s.width, whole.ydpi, s.ydpi) == (50, 50, 1080, 1080)
+    assert s.lines() == whole.lines() == rip.rip(rgb, table, 1080, THRESHOLDS).lines()   # the same pixels
+    s.close()
+    from xhg.mrl import MrlFile
+    assert (MrlFile(whole.to_bytes()).xdpi, MrlFile(made.to_bytes()).xdpi) == (720, 720)
+
+
 def test_rip_then_convert_gives_a_job():
     rgb = np.full((200, 60, 3), 255, np.uint8)
     rgb[50:150, 10:50] = (40, 40, 40)

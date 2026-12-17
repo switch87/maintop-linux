@@ -30,7 +30,7 @@ def table():
 def test_the_number_under_a_patch_is_its_setting(monkeypatch):
     monkeypatch.setenv("LANGUAGE", "en")
     seen, text, values = [], T._text, rip.raster_values
-    monkeypatch.setattr(T, "_text", lambda words, ydpi: seen.append(words) or text(words, ydpi))
+    monkeypatch.setattr(T, "_text", lambda words, *dpi: seen.append(words) or text(words, *dpi))
 
     def record(rgb, y0, table, thresholds, deep_black=None, ink=None, rich_black=True):
         seen.append((tuple(int(v) for v in rgb[0, 0]), ink, deep_black))
@@ -133,7 +133,7 @@ def test_black_small_text_at_the_bottom_on_white_and_on_black():
 
 def test_the_small_text_sizes(monkeypatch):
     seen, coverage = [], T._coverage
-    monkeypatch.setattr(T, "_coverage", lambda text, pt, ydpi: seen.append((text, pt)) or coverage(text, pt, ydpi))
+    monkeypatch.setattr(T, "_coverage", lambda text, pt, *dpi: seen.append((text, pt)) or coverage(text, pt, *dpi))
     T.make(table(), 720, "test", MEDIUM)
     patches = sum(len(steps) for *_, steps in T.ROWS) + len(T.CHECK)
     want = Counter({(f"{pt} pt Hamburgefonts", pt): 2 * patches for pt in (3, 2)})
@@ -150,6 +150,49 @@ def test_the_small_text_fits_and_has_soft_edges():
             assert cover.shape[1] <= round((room - 2 * T.PAD) / 25.4 * 360), (size, ydpi)
     cover = T._coverage("2 pt Hamburgefonts", 2, 1080)
     assert cover.min() == 0 and cover.max() > 0.9 and ((cover > 0.05) & (cover < 0.95)).any()
+
+
+def test_the_texts_at_720_across_are_as_wide_in_mm():
+    half = (T.WIDTH - 2 * T.MARGIN - T.GAP) / 2
+    for size, text, room in [(pt, T.SHORT, T.PATCH_W) for pt in T.SMALL] + [(pt, T.SAMPLE, half) for pt in T.SIZES]:
+        for ydpi in (360, 720, 1440):
+            narrow = T._coverage(f"{size:g} pt {text}", size, ydpi)
+            cover = T._coverage(f"{size:g} pt {text}", size, ydpi, xdpi=720)
+            assert cover.shape[0] == narrow.shape[0] == round(T.line(size) / 25.4 * ydpi), (size, ydpi)
+            assert abs(cover.shape[1] - 2 * narrow.shape[1]) <= 1, (size, ydpi)
+            assert cover.shape[1] <= round((room - 2 * T.PAD) / 25.4 * 720), (size, ydpi)
+    for label in (T.ROWS[1][0], T.SMALL_LABEL):
+        narrow, wide = T._text(label, 720), T._text(label, 720, xdpi=720)
+        assert wide.shape[0] == narrow.shape[0] and abs(wide.shape[1] - 2 * narrow.shape[1]) <= 1, label
+
+
+def test_the_sheet_at_720_across_has_the_same_size_in_mm():
+    ydpi, xdpi = 720, 720                       # at 360 lines, 2 pt text covers no pixel fully
+    sheet = T.make(graded(), ydpi, "test", MEDIUM, xdpi=xdpi)
+    assert (sheet.xdpi, sheet.ydpi, sheet.width, sheet.height) == (
+        720, 720, round(T.WIDTH / 25.4 * 720), round(T.HEIGHT / 25.4 * 720))
+    values = raster.planes(sheet)
+
+    def x(mm):
+        return round(mm / 25.4 * xdpi)
+
+    def y(mm):
+        return round(mm / 25.4 * ydpi)
+    for top, left, _ in places()[::5]:          # every row, left to right; all patches would take long
+        area = values[:, y(top):y(top) + y(T.PATCH_H + T.UNDER), x(left):x(left) + x(T.PATCH_W)]
+        drops = sum(np.r_[0, ink.DROPS[c]][area[c]] for c in range(4))          # the patch and under it
+        solid = drops[:y(T.PATCH_H - T.INSIDE)].mean()
+        for start, white in ((T.PATCH_H - T.INSIDE, True), (T.PATCH_H + T.PAD, False)):
+            for pt in T.SMALL:
+                cover = T._coverage(f"{pt} pt {T.SHORT}", pt, ydpi, xdpi=xdpi)
+                got = drops[y(start):y(start) + cover.shape[0], x(T.PAD):x(T.PAD) + cover.shape[1]]
+                if white:                           # paper white where the letters are, ink around
+                    assert (got[cover > 0.998] == 0).all() and (cover > 0.998).any(), (top, left, pt)
+                    assert abs(got[cover == 0].mean() - solid) < 0.15 * solid + 0.1, (top, left, pt)
+                else:                               # the patch's ink where the letters are, white around
+                    assert (got[cover == 0] == 0).all(), (top, left, pt)
+                    assert got[cover > 0.5].mean() > 0.3 * solid, (top, left, pt)
+                start += T.line(pt)
 
 
 def test_the_sheet_still_fits_on_a4():

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 # Copyright (C) 2026 Gert Pellin
-"""Pictures to print, as RGB bands at 360 x ydpi dpi: PDF and SVG (vectors and text
-stay sharp) and raster images.
+"""Pictures to print, as RGB bands at xdpi x ydpi dpi (360 across unless given): PDF and
+SVG (vectors and text stay sharp) and raster images.
 
 A source has width and height in pixels and strip(y0, lines), which returns that band
 as a (lines, width, 3) uint8 array; close() removes temporary files.
@@ -38,8 +38,8 @@ class ArraySource:
         pass
 
 
-def image_source(path, ydpi, width_mm=None):
-    """A raster image, on white, resized to width_mm (or its own size) at 360 x ydpi dpi."""
+def image_source(path, ydpi, width_mm=None, xdpi=360):
+    """A raster image, on white, resized to width_mm (or its own size) at xdpi x ydpi dpi."""
     from PIL import Image
     with Image.open(path) as im:
         im.load()
@@ -53,7 +53,7 @@ def image_source(path, ydpi, width_mm=None):
             white = Image.new("RGBA", im.size, (255, 255, 255, 255))
             im = Image.alpha_composite(white, im)
         im = im.convert("RGB")
-        width = round(width_mm / 25.4 * 360)
+        width = round(width_mm / 25.4 * xdpi)
         lines = round(width_mm / 25.4 * ydpi * im.height / im.width)
         return ArraySource(np.asarray(im.resize((width, lines), Image.LANCZOS)))
 
@@ -97,13 +97,13 @@ def _read_ppm(data, width, lines):
 class PdfSource:
     """One page of a PDF, rendered band by band by pdftoppm."""
 
-    def __init__(self, path, ydpi, width_mm=None, page=1, tmpdir=None):
+    def __init__(self, path, ydpi, width_mm=None, page=1, tmpdir=None, xdpi=360):
         _need("pdftoppm")
         self.path, self.page, self._tmp = str(path), page, tmpdir
         w_mm, h_mm = pdf_page_size(path, page)
         scale = 1.0 if width_mm is None else width_mm / w_mm
-        self.rx, self.ry = 360 * scale, ydpi * scale
-        self.width = round(w_mm * scale / 25.4 * 360)
+        self.rx, self.ry = xdpi * scale, ydpi * scale
+        self.width = round(w_mm * scale / 25.4 * xdpi)
         self.height = round(h_mm * scale / 25.4 * ydpi)
 
     def strip(self, y0, lines):
@@ -123,7 +123,7 @@ class PdfSource:
             self._tmp = None
 
 
-def svg_source(path, ydpi, width_mm=None):
+def svg_source(path, ydpi, width_mm=None, xdpi=360):
     """An SVG, turned into a PDF by rsvg-convert (vectors stay vectors) and read as PDF."""
     _need("rsvg-convert")
     tmp = tempfile.TemporaryDirectory(prefix="xhg-")
@@ -133,13 +133,13 @@ def svg_source(path, ydpi, width_mm=None):
     if out.returncode:
         tmp.cleanup()
         raise SourceError(f"cannot read {path}: {out.stderr.strip()}")
-    return PdfSource(pdf, ydpi, width_mm, 1, tmpdir=tmp)
+    return PdfSource(pdf, ydpi, width_mm, 1, tmpdir=tmp, xdpi=xdpi)
 
 
-def open_source(path, ydpi, width_mm=None, page=1):
+def open_source(path, ydpi, width_mm=None, page=1, xdpi=360):
     suffix = os.path.splitext(str(path))[1].lower()
     if suffix == ".pdf":
-        return PdfSource(path, ydpi, width_mm, page)
+        return PdfSource(path, ydpi, width_mm, page, xdpi=xdpi)
     if suffix in (".svg", ".svgz"):
-        return svg_source(path, ydpi, width_mm)
-    return image_source(path, ydpi, width_mm)
+        return svg_source(path, ydpi, width_mm, xdpi)
+    return image_source(path, ydpi, width_mm, xdpi)

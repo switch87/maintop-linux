@@ -7,7 +7,8 @@ the PDF that CUPS prepared (application/vnd.cups-pdf: page size, page ranges and
 already applied, so copies is not used here). Each page is rasterised at its own size
 with the colour table in /etc/maintop-linux/colour and written as one job, pass by
 pass, so the backend can print while the next passes are made. Options (from the job,
-or the queue's PPD): Resolution (720dpi, 1080dpi) and XHGMedium, a medium of media.json.
+or the queue's PPD): Resolution, a choice of RESOLUTIONS (an unknown one prints at the
+queue's default, with a warning), and XHGMedium, a medium of media.json.
 One setting of the medium can be changed for the job: XHGIntensity (MainTop's Intensity: 1
 most ink .. 5 least ink), XHGBlack, XHGFlowK, XHGFlowC, XHGFlowM, XHGFlowY (0 .. 1),
 XHGLimit (drops a pixel, 0 = none) and XHGDeepBlack; "Medium" leaves it as it is.
@@ -30,6 +31,9 @@ SETTINGS = {"XHGIntensity": "intensity", "XHGBlack": "black", "XHGFlowK": "k", "
 DEFAULTS = {"Resolution": "1080dpi", "XHGMedium": "Standard", "XHGRichBlack": "True",
             **{option: "Medium" for option in SETTINGS}}
 BANNERS = (b"#PDF-BANNER", b"#CUPS-BANNER")
+# The Resolution choices of the PPD, as (xdpi, ydpi). Keep the names: CUPS keeps a queue's
+# default only while the PPD has its choice (see cupsqueue.ppd).
+RESOLUTIONS = {"720dpi": (360, 720), "1080dpi": (360, 1080)}
 
 
 def test_page(banner):
@@ -40,7 +44,7 @@ def test_page(banner):
     return re.search(rb"^Header\s.*test page", banner, re.M | re.I) is not None
 
 
-def print_test_page(banner, table, ydpi, medium, stdout, stderr):
+def print_test_page(banner, table, xdpi, ydpi, medium, stdout, stderr):
     """The ink test for the test page; nothing for other banner pages."""
     from . import inktest
     from .convert import stream
@@ -48,10 +52,11 @@ def print_test_page(banner, table, ydpi, medium, stdout, stderr):
     if not test_page(banner):
         stderr.write("INFO: banner pages are not printed, only the test page (as the ink test)\n")
         return 0
-    title = f"{medium.name}, Intensity {medium.intensity:g}, 360 x {ydpi} dpi"
+    title = f"{medium.name}, Intensity {medium.intensity:g}, {xdpi} x {ydpi} dpi"
     stderr.write(f"INFO: test page: the ink test, {title}\n")
     stderr.flush()
-    write_stream(stream(inktest.make(table, ydpi, title, medium), source=f"ink test: {title}"), stdout)
+    write_stream(stream(inktest.make(table, ydpi, title, medium, xdpi=xdpi), source=f"ink test: {title}"),
+                 stdout)
     return 0
 
 
@@ -85,6 +90,25 @@ def job_options(text, ppd=None):
             words.add(word.lower())
     out["words"] = words
     return out
+
+
+def resolution(value):
+    """(xdpi, ydpi) of a Resolution: a choice of the PPD, or written as 360x720dpi; None if unknown."""
+    written = {f"{x}x{y}dpi": (x, y) for x, y in RESOLUTIONS.values()}
+    return {**written, **RESOLUTIONS}.get(value.lower())
+
+
+def job_resolution(opts, ppd, stderr):
+    """(xdpi, ydpi) of the job. An unknown Resolution prints, with a warning, at the queue's
+    default (1080dpi when the queue has none that is known), never at a guess from its name."""
+    if resolution(opts["Resolution"]):
+        return resolution(opts["Resolution"])
+    default = ppd_defaults(ppd).get("Resolution", "") if ppd else ""
+    default = default if resolution(default) else DEFAULTS["Resolution"]
+    xdpi, ydpi = resolution(default)
+    stderr.write(f"WARNING: unknown Resolution {opts['Resolution']}; printing at the default, "
+                 f"{default} ({xdpi} x {ydpi} dpi)\n")
+    return xdpi, ydpi
 
 
 def _true(value):
@@ -125,7 +149,7 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         stderr.write("Usage: xhgrip job user title copies options [file]\n")
         return 1
     opts = job_options(argv[5], environ.get("PPD"))
-    ydpi = 720 if opts["Resolution"].startswith("720") else 1080
+    xdpi, ydpi = job_resolution(opts, environ.get("PPD"), stderr)
     rich = _true(opts["XHGRichBlack"])
     try:
         medium = job_medium(opts, media.load(media.path(environ)))
@@ -133,9 +157,9 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         stderr.write(f"ERROR: {e}\n")
         return 1
     deep, intensity = rip.DEEP_BLACK if medium.deep_black else None, medium.intensity
-    path = os.path.join(tables, chart.table_name(ydpi, intensity))
+    path = os.path.join(tables, chart.table_name(ydpi, intensity, xdpi))
     if not os.path.exists(path):
-        stderr.write(f"ERROR: no colour table for 360 x {ydpi} dpi at Intensity {intensity:g} "
+        stderr.write(f"ERROR: no colour table for {xdpi} x {ydpi} dpi at Intensity {intensity:g} "
                      f"at {path}; install it with cups/install.sh\n")
         return 1
     stderr.write(f"INFO: {medium.name}: {medium}\n")
@@ -148,7 +172,7 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         with open(pdf, "rb") as f:
             head = f.read(65536)
         if head.startswith(BANNERS):
-            return print_test_page(head, table, ydpi, medium, stdout, stderr)
+            return print_test_page(head, table, xdpi, ydpi, medium, stdout, stderr)
         pages = pdf_pages(pdf)
         if not pages:
             stderr.write("ERROR: the job is not a readable PDF\n")
@@ -156,8 +180,9 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
         for page in range(1, pages + 1):
             stderr.write(f"INFO: rasterising page {page} of {pages}\n")
             stderr.flush()
-            src = sources.PdfSource(pdf, ydpi, None, page)
-            raster = rip.StreamRaster(src, table, ydpi, deep_black=deep, ink=medium.ink, rich_black=rich)
+            src = sources.PdfSource(pdf, ydpi, None, page, xdpi=xdpi)
+            raster = rip.StreamRaster(src, table, ydpi, deep_black=deep, ink=medium.ink, rich_black=rich,
+                                      xdpi=xdpi)
             try:
                 job = stream(raster, rich_black=rich, source=f"{argv[3]} page {page}")
                 passes = iter(job.passes)
