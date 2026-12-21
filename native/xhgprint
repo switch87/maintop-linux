@@ -188,13 +188,21 @@ def _colour_table(a, intensity, xdpi=360):
 
 
 def _raster(a):
-    from xhg import rip, sources
+    from xhg import marks, rip, sources
     medium = _medium(a)
     table = _colour_table(a, medium.intensity)
+    try:
+        marks.check(a.marks, a.mark_size, a.mark_gap)
+    except marks.MarkError as e:
+        sys.exit(f"xhgprint: {e}")
     try:
         src = sources.open_source(a.file, a.dpi, a.width, a.page)
     except (sources.SourceError, OSError) as e:
         sys.exit(f"xhgprint: cannot read {a.file}: {e}")
+    if a.marks != "None":
+        print("marks: " + marks.describe(a.marks, src.width * 25.4 / 360, src.height * 25.4 / a.dpi,
+                                         a.mark_size, a.mark_gap))
+    src = marks.wrap(src, a.marks, 360, a.dpi, a.mark_size, a.mark_gap)
     deep_black = rip.DEEP_BLACK if a.deep_black is None and medium.deep_black else a.deep_black
     raster = rip.StreamRaster(src, table, a.dpi, deep_black=deep_black, ink=medium.ink,
                               rich_black=not a.no_rich_black)
@@ -382,6 +390,13 @@ def _rip_arguments(p):
                    help="full black ink where R, G and B are all at most N (default 64)")
     p.add_argument("--no-rich-black", action="store_true",
                    help="do not raise C, M and Y under full black (MainTop raises them to at least 2)")
+    from xhg import marks
+    p.add_argument("--marks", choices=list(marks.STYLES), default="None",
+                   help="marks around the picture: registration marks for a cutting plotter "
+                        "(Corners, Silhouette, Summa) or Crop marks; the page grows by their border")
+    p.add_argument("--mark-size", type=float, metavar="MM",
+                   help="arm, square or line length (default: the style's own)")
+    p.add_argument("--mark-gap", type=float, metavar="MM", help=f"distance to the picture (default {marks.GAP} mm)")
 
 
 def main():

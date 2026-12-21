@@ -140,7 +140,9 @@ VectorCraft) unless you give `--width`, the width on the media in mm; the
 height always follows from the picture. Vectors and text are rasterised
 directly at the printer's resolution. `--page` picks a page of a PDF. A
 raster image prints at its own resolution if it has one, otherwise give
-`--width`. Transparency becomes white.
+`--width`. Transparency becomes white. `--marks` puts registration marks for
+a cutting plotter or crop marks around the picture (see
+[Marks for a cutting plotter](../docs/print-from-programs.md#marks-for-a-cutting-plotter)).
 
 `go` does `rip` and `print` in one go: it rasterises the picture band by
 band, makes the first 24 passes before it sends anything and the rest ahead

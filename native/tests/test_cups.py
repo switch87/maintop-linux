@@ -458,3 +458,55 @@ def test_backend_sends_nothing_until_it_has_passes_to_start_with():
                             open_printer=lambda: board) == 1
     assert board.writes == [] and board.closed
     assert "ends in the middle" in err.getvalue()
+
+
+def page_lines(out, **kw):
+    """Height in lines of the first job of a filter's stream (the 0x35 query)."""
+    out.seek(0)
+    return struct.unpack_from("<I", next(jobfile.read_stream(out)).setup[1], 12)[0]
+
+
+def run_marks(tmp_path, options):
+    pdf, tables = make_pdf(tmp_path, SVG), save_tables(tmp_path / "colour")
+    out, err = io.BytesIO(), io.StringIO()
+    rc = cupsfilter.main(["xhgrip", "1", "gert", "test", "1", f"Resolution=720dpi {options}", str(pdf)],
+                         io.BytesIO(), out, err, tables=tables, environ=ENV)
+    return rc, out, err.getvalue()
+
+
+def test_ppd_offers_every_kind_of_marks():
+    from xhg import marks
+    with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "cups", "xp600-maintop-linux.ppd")) as f:
+        text = f.read()
+    assert re.findall(r"^\*XHGMarks (\w+)/", text, re.M) == list(marks.STYLES)
+    assert "*DefaultXHGMarks: None" in text
+    assert "*DefaultXHGMarkSize: Standard" in text and "*DefaultXHGMarkGap: Standard" in text
+
+
+@tools
+def test_filter_puts_marks_around_the_page(tmp_path):
+    rc, plain, _ = run_marks(tmp_path, "")
+    assert rc == 0
+    rc, marked, err = run_marks(tmp_path, "XHGMarks=Corners")
+    assert rc == 0, err
+    assert page_lines(marked) - page_lines(plain) == 2 * round(15 / 25.4 * 720)     # 5 mm + 10 mm arms
+    assert "corner marks with 10 mm arms" in err and "30.0 x 20.0 mm apart" in err
+    rc, bigger, err = run_marks(tmp_path, "XHGMarks=Corners XHGMarkSize=20 XHGMarkGap=10")
+    assert rc == 0 and page_lines(bigger) - page_lines(plain) == 2 * round(30 / 25.4 * 720)
+
+
+@tools
+@pytest.mark.parametrize("options, message", [
+    ("XHGMarks=Roland", "there are no marks Roland"),
+    ("XHGMarks=Corners XHGMarkSize=big", "XHGMarkSize must be a number"),
+])
+def test_filter_refuses_unknown_marks(tmp_path, options, message):
+    rc, out, err = run_marks(tmp_path, options)
+    assert rc == 1 and message in err and out.getvalue() == b""
+
+
+@pytest.mark.skipif(not shutil.which("cupstestppd"), reason="needs cupstestppd")
+def test_cups_can_read_the_ppd():
+    ppd = os.path.join(os.path.dirname(os.path.dirname(HERE)), "cups", "xp600-maintop-linux.ppd")
+    done = subprocess.run(["cupstestppd", "-W", "translations", ppd], capture_output=True, text=True)
+    assert "Unable to open PPD file" not in done.stdout + done.stderr, done.stdout

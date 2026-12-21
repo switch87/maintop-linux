@@ -214,3 +214,39 @@
 *XHGDeepBlack True/On: ""
 *XHGDeepBlack False/Off: ""
 *CloseUI: *XHGDeepBlack
+
+*OpenUI *XHGMarks/Marks around the page: PickOne
+*OrderDependency: 30 AnySetup *XHGMarks
+*DefaultXHGMarks: None
+*XHGMarks None/No marks: ""
+*XHGMarks Corners/Cutter - 4 corner marks (Graphtec, Mimaki, ...): ""
+*XHGMarks Silhouette/Cutter - Silhouette (square + 2 corners): ""
+*XHGMarks Summa/Cutter - Summa OPOS (squares): ""
+*XHGMarks Crop/Crop marks (trim by hand): ""
+*CloseUI: *XHGMarks
+
+*OpenUI *XHGMarkSize/Mark size (mm): PickOne
+*OrderDependency: 30 AnySetup *XHGMarkSize
+*DefaultXHGMarkSize: Standard
+*XHGMarkSize Standard/Standard for the marks: ""
+*XHGMarkSize 3/3 mm: ""
+*XHGMarkSize 5/5 mm: ""
+*XHGMarkSize 10/10 mm: ""
+*XHGMarkSize 15/15 mm: ""
+*XHGMarkSize 20/20 mm: ""
+*XHGMarkSize 25/25 mm: ""
+*XHGMarkSize 30/30 mm: ""
+*CloseUI: *XHGMarkSize
+
+*OpenUI *XHGMarkGap/Marks distance to the design (mm): PickOne
+*OrderDependency: 30 AnySetup *XHGMarkGap
+*DefaultXHGMarkGap: Standard
+*XHGMarkGap Standard/Standard (5 mm): ""
+*XHGMarkGap 0/0 mm: ""
+*XHGMarkGap 2/2 mm: ""
+*XHGMarkGap 3/3 mm: ""
+*XHGMarkGap 5/5 mm: ""
+*XHGMarkGap 10/10 mm: ""
+*XHGMarkGap 15/15 mm: ""
+*XHGMarkGap 20/20 mm: ""
+*CloseUI: *XHGMarkGap

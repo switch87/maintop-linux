@@ -170,3 +170,12 @@ def test_rip_prints_at_1440_dpi_with_the_1080_table(xhgprint, tmp_path):
     job = Job.load(tmp_path / "out.xhg")
     assert int.from_bytes(job.setup[1][18:20], "little") == 1440
     assert abs(drops(tmp_path / "out.xhg", area=144 * 576) - 8) < 0.2
+
+
+def test_rip_puts_marks_around_the_picture(xhgprint, tmp_path):
+    lines = lambda name: int.from_bytes(Job.load(tmp_path / name).setup[1][12:16], "little")   # noqa: E731
+    assert xhgprint("rip", "black.png", "-o", "plain.xhg").returncode == 0
+    done = xhgprint("rip", "black.png", "-o", "marked.xhg", "--marks", "Summa")
+    assert done.returncode == 0, done.stderr
+    assert lines("marked.xhg") - lines("plain.xhg") == 2 * round(8 / 25.4 * 1080)    # 5 mm + 3 mm squares
+    assert "Summa squares of 3 mm" in done.stdout

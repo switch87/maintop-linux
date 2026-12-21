@@ -13,6 +13,9 @@ One setting of the medium can be changed for the job: XHGIntensity (MainTop's In
 most ink .. 5 least ink), XHGBlack, XHGFlowK, XHGFlowC, XHGFlowM, XHGFlowY (0 .. 1),
 XHGLimit (drops a pixel, 0 = none) and XHGDeepBlack; "Medium" leaves it as it is.
 XHGRichBlack=False leaves out the C, M and Y that MainTop adds under full black.
+XHGMarks puts marks around each page (marks.STYLES: registration marks for a cutting plotter,
+or crop marks), XHGMarkSize and XHGMarkGap their size and distance in mm ("Standard": the
+style's own); the page grows by the border they need.
 
 The test page (Print Test Page in the printer settings) comes as a CUPS banner, which the
 queue gives to this filter as it is: it prints the ink test (inktest.py) with the medium and
@@ -29,6 +32,7 @@ TABLES = "/etc/maintop-linux/colour"
 SETTINGS = {"XHGIntensity": "intensity", "XHGBlack": "black", "XHGFlowK": "k", "XHGFlowC": "c",
             "XHGFlowM": "m", "XHGFlowY": "y", "XHGLimit": "limit", "XHGDeepBlack": "deep_black"}
 DEFAULTS = {"Resolution": "1080dpi", "XHGMedium": "Standard", "XHGRichBlack": "True",
+            "XHGMarks": "None", "XHGMarkSize": "Standard", "XHGMarkGap": "Standard",
             **{option: "Medium" for option in SETTINGS}}
 BANNERS = (b"#PDF-BANNER", b"#CUPS-BANNER")
 # The Resolution choices of the PPD, as (xdpi, ydpi). Keep the names: CUPS keeps a queue's
@@ -135,6 +139,23 @@ def job_medium(opts, known):
     return media.change(media.find(max(whole, key=len, default=name), known), **changes)
 
 
+def job_marks(opts):
+    """(style, size_mm, gap_mm) of the job's marks; None for the style's own size or gap."""
+    from . import marks
+    values = []
+    for option in ("XHGMarkSize", "XHGMarkGap"):
+        value = opts[option]
+        if value.lower() == "standard":
+            values.append(None)
+            continue
+        try:
+            values.append(float(value))
+        except ValueError:
+            raise marks.MarkError(f"{option} must be a number, not {value}") from None
+    marks.check(opts["XHGMarks"], *values)
+    return (opts["XHGMarks"], *values)
+
+
 def pdf_pages(path):
     out = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True)
     m = re.search(r"^Pages:\s+(\d+)", out.stdout, re.M)
@@ -142,7 +163,7 @@ def pdf_pages(path):
 
 
 def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
-    from . import chart, media, rip, sources
+    from . import chart, marks, media, rip, sources
     from .convert import ConvertError, stream
     from .jobfile import write_stream
     if len(argv) not in (6, 7):
@@ -153,7 +174,8 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
     rich = _true(opts["XHGRichBlack"])
     try:
         medium = job_medium(opts, media.load(media.path(environ)))
-    except media.MediaError as e:
+        style, size, gap = job_marks(opts)
+    except (media.MediaError, marks.MarkError) as e:
         stderr.write(f"ERROR: {e}\n")
         return 1
     deep, intensity = rip.DEEP_BLACK if medium.deep_black else None, medium.intensity
@@ -182,6 +204,10 @@ def main(argv, stdin, stdout, stderr, tables=TABLES, environ=os.environ):
             stderr.write(f"INFO: rasterising page {page} of {pages}\n")
             stderr.flush()
             src = sources.PdfSource(pdf, ydpi, None, page, xdpi=xdpi)
+            if style != "None":
+                stderr.write(f"INFO: page {page}: " + marks.describe(
+                    style, src.width * 25.4 / xdpi, src.height * 25.4 / ydpi, size, gap) + "\n")
+            src = marks.wrap(src, style, xdpi, ydpi, size, gap)
             raster = rip.StreamRaster(src, table, ydpi, deep_black=deep, ink=medium.ink, rich_black=rich,
                                       xdpi=xdpi)
             try:

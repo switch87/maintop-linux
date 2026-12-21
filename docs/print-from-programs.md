@@ -56,6 +56,9 @@ and white space at the top is fed through without printing. Options:
   Yellow ink**, **Most ink in one place** and **Deep black** say *As the
   medium says*. Change one to override the medium for this job only (see
   [What each setting does](#what-each-setting-does)).
+- **Marks around the page:** registration marks for a cutting plotter, or
+  crop marks to trim by hand. See
+  [Marks for a cutting plotter](#marks-for-a-cutting-plotter).
 
 From the command line:
 
@@ -261,6 +264,48 @@ asks for the administrator's password. If you cancelled that, or edited the
 file by hand, press **Update print dialog**; it only asks for the password
 when the names in the queue are different. A program that was open already
 may only show the new names after you start it again.
+
+## Marks for a cutting plotter
+
+**Marks around the page** puts black marks in a white border around the
+design, so a cutting plotter with an optical sensor or camera can find the
+print and cut its contour (print and cut). The page grows by that border on
+every side; the design keeps its own size.
+
+| Choice | Marks | Standard size | For |
+|---|---|---|---|
+| Cutter - 4 corner marks | an L at each corner, 0.5 mm lines | 10 mm arms | Graphtec (ARMS), Mimaki and most cutters with a sensor or camera |
+| Cutter - Silhouette | a 5 mm square top left, an L top right and bottom left | 20 mm arms | Silhouette (Type 1) |
+| Cutter - Summa OPOS | filled squares at the corners, and along both long sides at most 350 mm apart | 3 mm squares | Summa |
+| Crop marks | thin lines on the extensions of the edges | 5 mm lines | trimming by hand |
+
+**Mark size** changes the arms, squares or lines (*Standard* uses the size
+above), and **Marks distance to the design** the white space between the
+design and the marks (5 mm unless you choose another).
+
+The cutting software must expect the same marks. These are not copied from a
+vendor's template, so set them alike in the cutter's software: the kind of
+mark, its size and line width, and the distance to the design. The job's log
+(`lpstat -l`, or the CUPS web page of the job) says it in one line, for
+example for an A4 design:
+
+```
+corner marks with 10 mm arms, 0.5 mm thick, 5 mm from the design; marks 220.0 x 307.0 mm apart (outer corners); the design starts 15.0 mm from the left and the top of the page
+```
+
+Make the cut contour in the cutting software from the same design file, with
+the same size. Alternatively, let the cutting software export the design
+with its own marks as a PDF and print that with **No marks**; then nothing
+has to be matched by hand.
+
+From the command line:
+
+```bash
+lp -d XP600 -o XHGMarks=Corners -o XHGMarkSize=10 -o XHGMarkGap=5 sticker.pdf
+```
+
+`xhgprint rip` and `go` take `--marks Corners|Silhouette|Summa|Crop`,
+`--mark-size MM` and `--mark-gap MM`.
 
 ## Where the page lands on the media
 
