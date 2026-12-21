@@ -4,6 +4,9 @@ This tutorial takes you from a Linux PC without any printer software to
 MainTop printing on your eco-solvent printer. It takes about an hour. Every
 command is run as your normal user, unless it starts with `sudo`.
 
+To print without Wine and MainTop, use the native driver
+[xhg-linux](https://github.com/switch87/xhg-linux) instead. It has its own packages and instructions.
+
 - [0. Before you start](#0-before-you-start)
 - [1. Install Wine and the build tools](#1-install-wine-and-the-build-tools)
 - [2. Give your user access to the printer](#2-give-your-user-access-to-the-printer)

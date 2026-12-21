@@ -15,10 +15,15 @@ MainTop (Wine) → ezusbwine.sys → wineusb/libusb → vhci-hcd ══ network 
 The Pi cannot run MainTop itself: MainTop is x86 Windows software and the Pi
 is ARM. It only forwards USB.
 
+The print server works the same for the native driver
+[xhg-linux](https://github.com/switch87/xhg-linux). The attached printer looks like a
+printer on a cable, so `xhgprint`, `xhgcal` and the CUPS queue on the PC use
+it as they are.
+
 ## Good to know
 
-- **The PC must stay on while printing.** MainTop streams the print data
-  live. A PC that goes to sleep stops the print.
+- **The PC must stay on while printing.** MainTop (and xhg-linux) stream
+  the print data live. A PC that goes to sleep stops the print.
 - **Use a network cable for the Pi.** A test job peaked at 3.3 MB/s, which
   fits easily in 100 Mbit Ethernet and in normal Wi-Fi, but if the network
   drops out for too long during a print, the print stops.
@@ -110,6 +115,7 @@ lsusb -d 2408:
 ```
 
 Then start the calibration tool: it should go ON LINE, as with the cable.
+With xhg-linux, `xhgprint status` should answer.
 
 ## Problems
 

@@ -95,29 +95,10 @@ The driver logs to `C:\ezusbwine\` in the prefix:
   All values are little-endian. [`tools/ezcap.py`](../tools/ezcap.py) reads
   this format.
 
-## The native path
+## Without Wine
 
-The [native sender](../native/README.md) does without Wine and MainTop, and
-the [CUPS queue](print-from-programs.md) puts it in every print dialog:
-
-```
-program ─▶ CUPS ─▶ xhgrip (filter) ──────────────────────────────▶ xhg (backend) ─▶ libusb ─▶ printer
-                   │ PDF → RGB, band by band         (pdftoppm)       cuts each pass into packets
-                   │ RGB → shares of values 1, 2, 3  (colour table)   and sends them one after the
-                   │ less ink per medium             (ink settings)   other, as the board asks
-                   │ shares → dots                   (blue noise)
-                   └ dots → passes                   (converter)
-```
-
-- The **colour table** is measured once from MainTop for each resolution and
-  Intensity. For every colour it holds how many pixels of each ink get the
-  value 1, 2 or 3 (a higher value is more drops), so colours come out as in
-  MainTop. It stays on your computer.
-- The **ink settings** of the chosen [medium](print-from-programs.md#media)
-  take drops away from those shares: the colour under pure black, each ink,
-  and a limit of drops a pixel.
-- The **converter** spreads the drops over nozzles and passes by the rules
-  of MainTop's driver ([From pixels to drops](protocol.md#from-pixels-to-drops)).
-- The **backend** cuts each pass into packets, with sequence numbers and
-  checksums, and sends them when the board asks for them.
-
+[xhg-linux](https://github.com/switch87/xhg-linux) does without Wine and MainTop.
+It talks to the board through libusb itself, with its own RIP and a CUPS
+print queue. Its
+[protocol notes](https://github.com/switch87/xhg-linux/blob/main/docs/protocol.md)
+describe what is known about the USB protocol.

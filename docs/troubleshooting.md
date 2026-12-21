@@ -4,6 +4,10 @@ All examples assume `export WINEPREFIX=~/.local/share/wineprefixes/maintop`.
 The driver log is `$WINEPREFIX/drive_c/ezusbwine/ezusbwine.log`; most
 problems show up there first.
 
+This page is about MainTop under Wine. For problems with the native driver,
+the CUPS print queue or `xhgcal`, see the
+[troubleshooting page of xhg-linux](https://github.com/switch87/xhg-linux/blob/main/docs/troubleshooting.md).
+
 ## The calibration tool stays OFF LINE
 
 Work through these in order.
@@ -68,61 +72,8 @@ replacement; accept it, or install CJK fonts into the prefix
   without media, and the vendor manual describes how to switch the sensor
   off for tests.
 - Only one program can use the printer at a time. Close the calibration
-  tool while printing from the Print Manager, and the other way around.
-
-## The print stops with a USB error (error 008), printing from a program
-
-The panel shows error 008 (USB connection error), CUPS says
-`write: LIBUSB_ERROR_NO_DEVICE`, and `journalctl -k` shows the printer leaving
-the USB bus, often again every 5 seconds. The board resets itself when the next
-pass takes too long to arrive, for example because the computer is busy with
-heavy work.
-
-- Switch the printer off and on before printing again.
-- CUPS keeps the job and prints it again by itself. Look with `lpstat -o XP600`
-  and remove what you no longer want with `cancel XP600-<number>`.
-- The driver makes the passes ahead of the printer since 2026-12-15. With an
-  older version, do not run heavy work while it prints; install the new one with
-  `sudo cups/install.sh`, not during a print, because it restarts CUPS.
-- If it still happens on a quiet computer, check the USB cable and the port.
-
-## Printing from a program: the ink or the medium is wrong
-
-- **Too much ink** (wet, shiny, wavy paper, colours that run): make a medium
-  for the material and find its settings with the ink test, see
-  [Media](print-from-programs.md#media).
-- **The job does not print and CUPS says `there is no medium ...`:** the job
-  asked for a medium that is not in the media file, for example one that was
-  deleted while the print dialog still showed it. Nothing is printed, so no
-  material is wasted. CUPS stops that job and goes on with the next one:
-  `lpstat -l -o XP600` shows it, with the reason after *Status:*, and
-  `cancel XP600-<number>` removes it. Choose another medium, or make the
-  medium again in `xhgcal`. On the command line, write the name as
-  `lpoptions -p XP600 -l` shows it after `XHGMedium`.
-- **CUPS says `no colour table for 360 x ... dpi at Intensity ...`:** there
-  is no colour table for the medium's Intensity at that resolution in
-  `/etc/maintop-linux/colour`: for 360 × 1080 dpi at Intensity 2 that is
-  `1080-i2.npz`. At 360 dpi across a table for another vertical resolution
-  serves as well (`720-i2.npz` for 1440, for example: MainTop's raster is the
-  same per pixel). A table measured at 720 dpi across (`720x1080-i2.npz`) does
-  not count. Make it once from MainTop (see
-  [Colour table and RIP](../native/README.md#colour-table-and-rip)) and run
-  `sudo cups/install.sh` again (not during a print), or give the medium an
-  Intensity that has one. The job stays in the queue, as above.
-- **A new medium is not in the print dialog:** press **Update print dialog**
-  on the Media tab of `xhgcal` (it asks for the administrator's password), and
-  start the program you print from again.
-- **The Media tab shows an error and everything on it is grey:** the media
-  file cannot be read; the tab says why and where the file is. Until it is
-  fixed, the print queue refuses every job, Standard too. Correct the file
-  (it is JSON), or write `[]` in it to start again with Standard only. Then
-  start `xhgcal` again and press **Update print dialog**. Do not delete
-  `/etc/maintop-linux/media/media.json`: `xhgcal` then saves in your own
-  folder, where the print queue does not look. (When the tab shows
-  *Standard*, only its settings are grey: Standard cannot be changed.)
-- **The black of a design does not get less ink:** *Colour under pure black*
-  works on pure black, and only partly on colours very close to it. See
-  [When a colour gets too much ink](print-from-programs.md#when-a-colour-gets-too-much-ink).
+  tool while printing from the Print Manager, and the other way around. The
+  same goes for `xhgprint`, `xhgcal` and the CUPS queue of xhg-linux.
 
 ## MainTop or the menu entries don't start
 

@@ -36,20 +36,6 @@ What works:
 
 Experimental:
 
-- The [native sender](native) talks to the board without Wine. It resends
-  jobs that were recorded from the vendor software (its first test print, a
-  calibration pattern, came out right), and can turn a MainTop spool file
-  into print data itself (360×720, 360×1080 and 360×1440 dpi, photos
-  included; small test prints looked the same as MainTop's). It can also rasterise
-  PDF, SVG, PNG, JPEG and TIFF itself (`xhgprint rip`, or `xhgprint go` to
-  print while it rasterises), with colours measured once
-  from MainTop; a photo of 214 × 277 mm printed that way looked like
-  MainTop's print of it.
-- A [CUPS print queue](docs/print-from-programs.md) puts the printer in the
-  print dialog of Inkscape and other programs, through the native RIP. It
-  has printed posters since 2026-12-16. Ink settings per material
-  ([media](docs/print-from-programs.md#media)) keep paper from getting too
-  much ink; those have not been tried on paper yet.
 - The [Raspberry Pi print server](docs/print-server.md) has not been tested
   on a printer yet.
 
@@ -61,12 +47,10 @@ it works (see [Reporting problems](#reporting-problems)).
 | Path | What |
 |---|---|
 | [`ezusbwine/`](ezusbwine) | The Wine driver: source, INF file, Makefile, install script |
-| [`desktop/`](desktop) | Adds MainTop, the Print Manager and the calibration tool to your application menu; `install-xhgcal.sh` adds the native calibration tool |
+| [`desktop/`](desktop) | Adds MainTop, the Print Manager and the calibration tool to your application menu |
 | [`udev/`](udev) | udev rule that gives your user access to the printer |
-| [`printserver/`](printserver) | Optional: share the printer from a Raspberry Pi over the network (USB/IP) |
+| [`printserver/`](printserver) | Optional: share the printer from a Raspberry Pi over the network (USB/IP), for this Wine port and for xhg-linux |
 | [`tools/ezcap.py`](tools/ezcap.py) | Reads the USB captures the driver writes |
-| [`native/`](native) | Experimental: native printing without Wine (`xhgprint`, own RIP) and a calibration tool (`xhgcal`) with ink settings per material |
-| [`cups/`](cups) | Experimental: the CUPS print queue for the native RIP (filter, backend, PPD, `install.sh`) |
 | [`docs/`](docs) | Tutorial and background |
 
 **Not included:** MainTop, the printer curves, the calibration tool or any
@@ -97,18 +81,37 @@ cd maintop-linux/ezusbwine && make && ./install.sh
 Then switch the printer on, start the calibration tool and check that it says
 ON LINE.
 
+## Without Wine: xhg-linux
+
+The native driver now lives in its own project,
+[xhg-linux](https://github.com/switch87/xhg-linux). It talks to the board
+without Wine and without MainTop. It has:
+
+- a RIP for PDF, SVG, PNG, JPEG and TIFF, and `xhgprint`, the command-line
+  tool;
+- a CUPS print queue, so you can print from Inkscape and any other program;
+- `xhgcal`, a calibration tool with ink settings per material;
+- packages for Debian, Fedora and Gentoo, and an `install.sh` for other
+  distributions.
+
+To get MainTop's colours, xhg-linux measures a colour chart that MainTop
+rasterises (`xhgprint chart` and `xhgprint measure`). You run MainTop for
+that through this Wine port. See
+[Colour table and RIP](https://github.com/switch87/xhg-linux/blob/main/docs/usage.md#colour-table-and-rip).
+
+Only one program can use the printer at a time. Close MainTop, the Print
+Manager and the calibration tool before you print with xhg-linux.
+
 ## Documentation
 
 - [Tutorial](docs/tutorial.md): from a fresh Linux install to printing
 - [Troubleshooting](docs/troubleshooting.md)
 - [How it works](docs/how-it-works.md): why a driver is needed and what it does
-- [Protocol notes](docs/protocol.md): what is known about the USB protocol
-- [Higher resolutions](docs/higher-resolutions.md): what is needed for 720 × 1440 and
-  the other modes (research)
-- [Printing from Inkscape and other programs](docs/print-from-programs.md) (experimental),
-  with [ink settings per material](docs/print-from-programs.md#media)
-- [Native sender, RIP and calibration tool](native/README.md) (experimental)
 - [Print server on a Raspberry Pi](docs/print-server.md) (experimental)
+- [xhg-linux](https://github.com/switch87/xhg-linux): the native driver,
+  with its [protocol notes](https://github.com/switch87/xhg-linux/blob/main/docs/protocol.md),
+  [board parameters](https://github.com/switch87/xhg-linux/blob/main/docs/board-parameters.md)
+  and [higher resolutions](https://github.com/switch87/xhg-linux/blob/main/docs/higher-resolutions.md)
 
 ## Reporting problems
 
@@ -123,6 +126,9 @@ Open an issue with:
 
 The `capture_*.bin` files in that folder contain your print data. Only attach
 one if you are fine with sharing that.
+
+Problems with the native driver, the CUPS queue or `xhgcal` belong in the
+[xhg-linux issues](https://github.com/switch87/xhg-linux/issues).
 
 ## Legal
 
